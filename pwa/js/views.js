@@ -22,6 +22,7 @@ import {
   subtreeIds,
 } from './domain.js';
 import { escapeHtml, icon, projectIconMarkup } from './icons.js';
+import { highlightHtml } from './search.js';
 
 export function renderScreen(ctx) {
   switch (ctx.route.name) {
@@ -42,19 +43,85 @@ export function renderScreen(ctx) {
   }
 }
 
-export function renderNav(route) {
+export function renderNav(route, search = null) {
   const tabs = [
     { key: 'pending', label: 'Pendientes', icon: 'check-list' },
     { key: 'projects', label: 'Proyectos', icon: 'folder' },
     { key: 'lists', label: 'Listas', icon: 'list' },
     { key: 'settings', label: 'Ajustes', icon: 'tune' },
   ];
-  const active = route.name;
-  return `<nav class="bottom-nav" aria-label="Navegación principal">${tabs
-    .map(
-      (tab) => `<button class="nav-item ${active === tab.key ? 'is-active' : ''}" data-action="tab" data-tab="${tab.key}" aria-current="${active === tab.key ? 'page' : 'false'}">${icon(tab.icon, 'nav-icon')}<span>${tab.label}</span></button>`,
-    )
-    .join('')}</nav>`;
+  const active =
+    route.name === 'project' ? 'projects' : route.name === 'list' ? 'lists' : route.name;
+  return `<nav class="bottom-nav" aria-label="Navegación principal">
+    <span class="nav-brand">
+      <span class="nav-brand-mark" aria-hidden="true">${icon('check-list', 'brand-icon')}</span>
+      <span class="nav-brand-text"><strong>List Master</strong><small>Tus cosas, en orden.</small></span>
+    </span>
+    ${search ? renderSearchBox(search) : ''}
+    ${tabs
+      .map(
+        (tab) => `<button class="nav-item ${active === tab.key ? 'is-active' : ''}" data-action="tab" data-tab="${tab.key}" aria-current="${active === tab.key ? 'page' : 'false'}">${icon(tab.icon, 'nav-icon')}<span>${tab.label}</span></button>`,
+      )
+      .join('')}
+  </nav>`;
+}
+
+function renderSearchBox(search) {
+  return `<div class="nav-search" role="search" data-search-root>
+    <div class="nav-search-field">
+      ${icon('search', 'nav-search-icon')}
+      <input
+        id="global-search"
+        class="nav-search-input"
+        type="search"
+        name="global-search"
+        placeholder="Buscar…"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
+        aria-label="Buscar en List Master"
+        aria-controls="global-search-results"
+        aria-expanded="${search.open && search.query.trim() ? 'true' : 'false'}"
+        value="${escapeHtml(search.query)}"
+      />
+      <kbd class="nav-search-kbd" aria-hidden="true">Ctrl K</kbd>
+    </div>
+    ${renderSearchResults(search)}
+  </div>`;
+}
+
+export function renderSearchResults(search) {
+  const query = String(search.query ?? '');
+  const open = search.open && query.trim().length > 0;
+  const results = Array.isArray(search.results) ? search.results : [];
+  const rows = results.length
+    ? results
+        .map(
+          (result, index) => `<button type="button" class="search-result ${index === search.activeIndex ? 'is-active' : ''}" role="option" aria-selected="${index === search.activeIndex}" data-action="search-open" data-kind="${result.kind}" data-id="${escapeHtml(result.id)}" data-parent="${escapeHtml(result.parentId || '')}">
+            <span class="search-result-icon">${icon(resultIcon(result.kind), 'search-kind-icon')}</span>
+            <span class="search-path">${resultPath(result, query)}</span>
+          </button>`,
+        )
+        .join('')
+    : `<p class="search-empty">Sin coincidencias para «${escapeHtml(query.trim())}».</p>`;
+  return `<div id="global-search-results" class="search-results" role="listbox" aria-label="Resultados de búsqueda" ${open ? '' : 'hidden'}>${rows}</div>`;
+}
+
+function resultIcon(kind) {
+  if (kind === 'project') return 'folder';
+  if (kind === 'list') return 'list';
+  if (kind === 'item') return 'check';
+  return 'check-list';
+}
+
+function resultPath(result, query) {
+  return result.segments
+    .map((segment) => {
+      if (segment.label) return `<span class="search-label">${escapeHtml(segment.label)}</span>`;
+      const className = segment.value ? 'search-value' : 'search-crumb';
+      return `<span class="${className}">${highlightHtml(segment.text, query)}</span>`;
+    })
+    .join('<span class="search-sep" aria-hidden="true">›</span>');
 }
 
 export function needsNav(route) {
@@ -196,10 +263,7 @@ function renderProjectCard(project, ctx) {
 
   const rows = projectTreeHtml(project, ctx, { includeRootChildren: true });
   const pending = Math.max(0, progress.total - done);
-  const doneToggle =
-    done > 0
-      ? `<label class="toggle-row"><span>Ver Hechas (${done})</span><input type="checkbox" class="switch" data-action="toggle-show-done" ${settings.showDoneTasks ? 'checked' : ''}></label>`
-      : '';
+  const doneToggle = doneToggleHtml(done, settings.showDoneTasks, hasTasks(progress));
 
   return `<article class="card project-card">
     <div class="card-head">
@@ -239,6 +303,16 @@ function renderProjectCard(project, ctx) {
   </article>`;
 }
 
+// El selector de hechas reserva su alto aunque todavía no haya tareas hechas:
+// al completar la primera aparece en su lugar y no empuja el árbol.
+function doneToggleHtml(done, checked, hasAnyTasks) {
+  if (done > 0) {
+    return `<label class="toggle-row"><span>Ver Hechas (${done})</span><input type="checkbox" class="switch" data-action="toggle-show-done" ${checked ? 'checked' : ''}></label>`;
+  }
+  if (!hasAnyTasks) return '';
+  return `<div class="toggle-row is-placeholder" aria-hidden="true"><span>Ver Hechas (0)</span><span class="switch"></span></div>`;
+}
+
 function renderProjectDetail(ctx) {
   const { data, settings, ui } = ctx;
   const project = data.projects.find((candidate) => candidate.id === ctx.route.id);
@@ -249,39 +323,42 @@ function renderProjectDetail(ctx) {
   const pending = Math.max(0, progress.total - progress.done);
   const ancestors = projectAncestorsFor(project, data.projects);
   const rows = projectTreeHtml(project, ctx, { includeRootChildren: true });
-  const doneToggle =
-    progress.done > 0
-      ? `<label class="toggle-row"><span>Ver Hechas (${progress.done})</span><input type="checkbox" class="switch" data-action="toggle-show-done" ${settings.showDoneTasks ? 'checked' : ''}></label>`
-      : '';
+  const doneToggle = doneToggleHtml(progress.done, settings.showDoneTasks, hasTasks(progress));
 
-  return `<main class="screen has-fab">
+  return `<main class="screen has-fab detail-screen">
     ${detailHeader(
       `<span class="icon-tile ${project.parentId ? 'sub' : ''}">${projectIconMarkup(project)}</span>
        <span class="detail-title">${escapeHtml(project.title)}</span>
        <button class="icon-button" data-action="project-menu" data-id="${escapeHtml(project.id)}" aria-label="Más Opciones De ${escapeHtml(project.title)}">${icon('more')}</button>`,
     )}
-    ${ancestors.length ? `<p class="breadcrumb">${ancestors.map((ancestor) => escapeHtml(ancestor.title)).join(' / ')}</p>` : ''}
-    ${hasTasks(progress) ? progressPill(progress) : ''}
-    <div class="properties card">
-      <button class="property-row" data-action="project-menu" data-id="${escapeHtml(project.id)}">${icon('flag', 'property-icon')}<span>Prioridad</span>${priorityChip(project.priority)}</button>
-      <button class="property-row" data-action="project-menu" data-id="${escapeHtml(project.id)}">${icon(statusMeta(project.status).icon, 'property-icon')}<span>Estado</span>${statusChip(project.status)}</button>
+    ${ancestors.length ? breadcrumbHtml(ancestors, 'open-project') : ''}
+    <div class="detail-layout">
+      <aside class="detail-aside">
+        ${hasTasks(progress) ? progressPill(progress) : ''}
+        <div class="properties card">
+          <button class="property-row" data-action="project-menu" data-id="${escapeHtml(project.id)}">${icon('flag', 'property-icon')}<span>Prioridad</span>${priorityChip(project.priority)}</button>
+          <button class="property-row" data-action="project-menu" data-id="${escapeHtml(project.id)}">${icon(statusMeta(project.status).icon, 'property-icon')}<span>Estado</span>${statusChip(project.status)}</button>
+        </div>
+        ${
+          project.status === 'Terminado' && pending > 0
+            ? `<p class="notice warning">Te quedan ${pending} tareas sin hacer.</p>`
+            : ''
+        }
+        ${
+          isComplete(progress) && project.status === 'Activo'
+            ? `<div class="notice success"><span>Todo hecho. ¿Lo marcás como Terminado?</span><button class="notice-action" data-action="mark-project-done" data-id="${escapeHtml(project.id)}">Marcar Terminado</button></div>`
+            : ''
+        }
+        ${doneToggle}
+      </aside>
+      <div class="detail-main">
+        ${
+          rows
+            ? `<div class="tree detail-tree">${rows}</div>`
+            : `<div class="empty-state small">${icon('check-list', 'empty-icon')}<h2>Este proyecto no tiene tareas.</h2><p>Agregá la primera para empezar a medir el progreso.</p></div>`
+        }
+      </div>
     </div>
-    ${
-      project.status === 'Terminado' && pending > 0
-        ? `<p class="notice warning">Te quedan ${pending} tareas sin hacer.</p>`
-        : ''
-    }
-    ${
-      isComplete(progress) && project.status === 'Activo'
-        ? `<div class="notice success"><span>Todo hecho. ¿Lo marcás como Terminado?</span><button class="notice-action" data-action="mark-project-done" data-id="${escapeHtml(project.id)}">Marcar Terminado</button></div>`
-        : ''
-    }
-    ${doneToggle}
-    ${
-      rows
-        ? `<div class="tree detail-tree">${rows}</div>`
-        : `<div class="empty-state small">${icon('check-list', 'empty-icon')}<h2>Este proyecto no tiene tareas.</h2><p>Agregá la primera para empezar a medir el progreso.</p></div>`
-    }
     <button class="fab" data-action="add-task-here" data-project="${escapeHtml(project.id)}" aria-label="Agregar Tarea">${icon('plus')}</button>
   </main>`;
 }
@@ -382,25 +459,33 @@ function renderListDetail(ctx) {
   const sublists = childListsOf(list.id, data.lists);
   const rows = buildDetailRows(list, data.lists, directItems, sublists, settings, ui);
   const progress = listProgress(list, data.lists);
+  const ancestors = listAncestorsFor(list, data.lists);
 
-  return `<main class="screen has-fab">
+  return `<main class="screen has-fab detail-screen">
     ${detailHeader(
       `<span class="icon-tile sub">${icon('list')}</span>
        <span class="detail-title">${escapeHtml(list.title)}</span>
        <button class="icon-button" data-action="list-menu" data-id="${escapeHtml(list.id)}" aria-label="Más Opciones De ${escapeHtml(list.title)}">${icon('more')}</button>`,
     )}
-    ${linkedProject ? `<button class="link-chip" data-action="open-project" data-id="${escapeHtml(linkedProject.id)}">${icon('folder', 'tiny')} En «${escapeHtml(linkedProject.title)}»</button>` : ''}
-    <div class="list-summary">${listProgressBar(progress)}<span class="list-count">${progress.total ? `${progress.done} de ${progress.total}` : 'Sin ítems'}</span></div>
-    ${
-      progress.done > 0
-        ? `<label class="toggle-row"><span>Ver Hechos (${progress.done})</span><input type="checkbox" class="switch" data-action="toggle-show-done-items" ${settings.showDoneListItems ? 'checked' : ''}></label>`
-        : ''
-    }
-    ${rows ? `<div class="list-rows" data-reorder-list="${escapeHtml(list.id)}">${rows}</div>` : `<div class="empty-state small">${icon('check-list', 'empty-icon')}<h2>Todavía no tenés ítems.</h2><p>Agregá el primero abajo.</p></div>`}
-    <form class="inline-add bottom-add" data-add-item data-list="${escapeHtml(list.id)}">
-      <input class="inline-input" name="title" placeholder="Agregar ítem…" maxlength="200" autocomplete="off" enterkeyhint="done" aria-label="Agregar ítem a ${escapeHtml(list.title)}">
-      <button class="inline-submit" type="submit" aria-label="Agregar">${icon('plus')}</button>
-    </form>
+    ${ancestors.length ? breadcrumbHtml(ancestors, 'open-list') : ''}
+    <div class="detail-layout">
+      <aside class="detail-aside">
+        ${linkedProject ? `<button class="link-chip" data-action="open-project" data-id="${escapeHtml(linkedProject.id)}">${icon('folder', 'tiny')} En «${escapeHtml(linkedProject.title)}»</button>` : ''}
+        <div class="list-summary">${listProgressBar(progress)}<span class="list-count">${progress.total ? `${progress.done} de ${progress.total}` : 'Sin ítems'}</span></div>
+        ${
+          progress.done > 0
+            ? `<label class="toggle-row"><span>Ver Hechos (${progress.done})</span><input type="checkbox" class="switch" data-action="toggle-show-done-items" ${settings.showDoneListItems ? 'checked' : ''}></label>`
+            : ''
+        }
+      </aside>
+      <div class="detail-main">
+        ${rows ? `<div class="list-rows" data-reorder-list="${escapeHtml(list.id)}">${rows}</div>` : `<div class="empty-state small">${icon('check-list', 'empty-icon')}<h2>Todavía no tenés ítems.</h2><p>Agregá el primero abajo.</p></div>`}
+        <form class="inline-add bottom-add" data-add-item data-list="${escapeHtml(list.id)}">
+          <input class="inline-input" name="title" placeholder="Agregar ítem…" maxlength="200" autocomplete="off" enterkeyhint="done" aria-label="Agregar ítem a ${escapeHtml(list.title)}">
+          <button class="inline-submit" type="submit" aria-label="Agregar">${icon('plus')}</button>
+        </form>
+      </div>
+    </div>
     <button class="fab" data-action="add-item-focus" aria-label="Agregar Ítem">${icon('plus')}</button>
   </main>`;
 }
@@ -592,7 +677,7 @@ function projectTreeHtml(project, ctx, { includeRootChildren }) {
     tasksByProject.get(task.projectId).push(task);
   });
 
-  function renderLevel(current, depth) {
+  function renderLevel(current) {
     const ownTasks = sortTasks(tasksByProject.get(current.id) || []).filter(
       (task) => settings.showDoneTasks || !task.done,
     );
@@ -605,11 +690,11 @@ function projectTreeHtml(project, ctx, { includeRootChildren }) {
     return items
       .map((item) => {
         if (item.kind === 'task') {
-          return `<div class="tree-task" style="--depth:${depth}">${taskRow(item.task, ctx, { project: current })}</div>`;
+          return `<div class="tree-task">${taskRow(item.task, ctx, { project: current })}</div>`;
         }
         const sub = item.project;
         const subProgress = progressFor(sub.id, data.projects, data.tasks);
-        return `<div class="tree-project" style="--depth:${depth}">
+        return `<div class="tree-project">
           <button class="subproject-row" data-action="open-project" data-id="${escapeHtml(sub.id)}">
             <span class="tree-branch"></span>
             <span class="icon-tile small ${sub.parentId ? 'sub' : ''}">${projectIconMarkup(sub)}</span>
@@ -617,20 +702,28 @@ function projectTreeHtml(project, ctx, { includeRootChildren }) {
             <span class="subproject-count">${hasTasks(subProgress) ? `${subProgress.done} de ${subProgress.total}` : 'Sin tareas'}</span>
             ${icon('chevron-right', 'chevron muted')}
           </button>
-          <div class="subproject-children" style="--depth:${depth + 1}">${renderLevel(sub, depth + 1)}</div>
+          <div class="subproject-children">${renderLevel(sub)}</div>
         </div>`;
       })
       .join('');
   }
 
-  return includeRootChildren ? renderLevel(project, 0) : '';
+  return includeRootChildren ? renderLevel(project) : '';
 }
 
 function projectAncestorsFor(project, projects) {
-  const index = new Map(projects.map((candidate) => [candidate.id, candidate]));
+  return ancestorsFor(project, projects);
+}
+
+function listAncestorsFor(list, lists) {
+  return ancestorsFor(list, lists);
+}
+
+function ancestorsFor(item, collection) {
+  const index = new Map(collection.map((candidate) => [candidate.id, candidate]));
   const result = [];
-  let current = index.get(project.id);
-  const visited = new Set([project.id]);
+  let current = index.get(item.id);
+  const visited = new Set([item.id]);
   while (current && current.parentId) {
     if (visited.has(current.parentId)) break;
     current = index.get(current.parentId);
@@ -639,6 +732,15 @@ function projectAncestorsFor(project, projects) {
     result.unshift(current);
   }
   return result;
+}
+
+function breadcrumbHtml(ancestors, action) {
+  return `<p class="breadcrumb">${ancestors
+    .map(
+      (ancestor) =>
+        `<button class="breadcrumb-link" data-action="${action}" data-id="${escapeHtml(ancestor.id)}">${escapeHtml(ancestor.title)}</button>`,
+    )
+    .join('<span class="breadcrumb-sep" aria-hidden="true">/</span>')}</p>`;
 }
 
 function projectMatchesFilter(project, filter) {

@@ -77,7 +77,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun startWebSession(minutes: Int) {
         viewModelScope.launch {
             val context = getApplication<Application>()
-            when (val result = container.webSession.start(minutes * 60_000L)) {
+            // 0 (o menos) significa "sin límite": la sesión queda abierta hasta
+            // que se cierre desde Ajustes.
+            val durationMillis = if (minutes <= 0) 0L else minutes * 60_000L
+            when (val result = container.webSession.start(durationMillis)) {
                 is WebSession.Result.Failed -> {
                     _messages.emit(
                         context.getString(

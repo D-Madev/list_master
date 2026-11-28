@@ -45,6 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +72,9 @@ import ar.matias.listmaster.ui.chipColors
 import ar.matias.listmaster.ui.formatLong
 import ar.matias.listmaster.ui.iconRes
 import ar.matias.listmaster.ui.labelRes
+import ar.matias.listmaster.ui.components.LocationMiniMap
+import ar.matias.listmaster.ui.components.PlaceSearch
+import ar.matias.listmaster.ui.components.PlaceSuggestion
 import ar.matias.listmaster.ui.components.PrimaryButton
 import ar.matias.listmaster.ui.components.ProjectIcon
 import ar.matias.listmaster.ui.components.SelectorRow
@@ -79,6 +83,7 @@ import ar.matias.listmaster.ui.theme.LocalExtendedColors
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -367,11 +372,40 @@ fun TaskFormSheet(
     var showDatePicker by remember { mutableStateOf(false) }
     var showProjectPicker by remember { mutableStateOf(false) }
     var showError by remember { mutableStateOf(false) }
+    var placeResults by remember(task?.id) { mutableStateOf<List<PlaceSuggestion>>(emptyList()) }
+    var selectedPlace by remember(task?.id) { mutableStateOf<PlaceSuggestion?>(null) }
+    var searchingPlace by remember(task?.id) { mutableStateOf(false) }
+    var touchedLocation by remember(task?.id) { mutableStateOf(false) }
     val tooLong = title.trim().length > MAX_TITLE_LENGTH
     val descriptionTooLong = description.trim().length > MAX_DESCRIPTION_LENGTH
     val locationTooLong = location.trim().length > MAX_LOCATION_LENGTH
     val extended = LocalExtendedColors.current
     val selectedProject = projects.firstOrNull { it.id == selectedProjectId }
+
+    // Al abrir una tarea que ya tiene ubicación, se busca una sola vez para
+    // poder mostrar el mapa sin esperar a que el usuario escriba.
+    LaunchedEffect(task?.id) {
+        val initial = task?.location.orEmpty().trim()
+        if (initial.length < 3) return@LaunchedEffect
+        val found = PlaceSearch.first(initial) ?: return@LaunchedEffect
+        if (location.trim() == initial) selectedPlace = found
+    }
+
+    // Sugerencias mientras se escribe, con una pausa corta para no consultar
+    // en cada tecla. Sin conexión la búsqueda devuelve una lista vacía.
+    LaunchedEffect(location) {
+        if (!touchedLocation) return@LaunchedEffect
+        val query = location.trim()
+        if (query.length < 3 || query == selectedPlace?.label) {
+            placeResults = emptyList()
+            searchingPlace = false
+            return@LaunchedEffect
+        }
+        delay(650)
+        searchingPlace = true
+        placeResults = PlaceSearch.search(query)
+        searchingPlace = false
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -429,29 +463,6 @@ fun TaskFormSheet(
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 supportingText = if (descriptionTooLong) {
                     { Text(stringResource(R.string.description_too_long)) }
-                } else {
-                    null
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = location,
-                onValueChange = { location = it },
-                label = { Text(stringResource(R.string.task_location_label)) },
-                placeholder = { Text(stringResource(R.string.task_location_placeholder)) },
-                singleLine = true,
-                isError = locationTooLong,
-                shape = RoundedCornerShape(14.dp),
-                leadingIcon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_place),
-                        contentDescription = null,
-                    )
-                },
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                supportingText = if (locationTooLong) {
-                    { Text(stringResource(R.string.location_too_long)) }
                 } else {
                     null
                 },
@@ -518,6 +529,88 @@ fun TaskFormSheet(
                 value = selectedProject?.title ?: stringResource(R.string.pending_no_project),
                 onClick = { showProjectPicker = true },
             )
+            Spacer(Modifier.height(12.dp))
+            // La ubicación va debajo del proyecto al que pertenece la tarea.
+            OutlinedTextField(
+                value = location,
+                onValueChange = { value ->
+                    location = value
+                    touchedLocation = true
+                    if (selectedPlace?.label != value) selectedPlace = null
+                },
+                label = { Text(stringResource(R.string.task_location_label)) },
+                placeholder = { Text(stringResource(R.string.task_location_placeholder)) },
+                singleLine = true,
+                isError = locationTooLong,
+                shape = RoundedCornerShape(14.dp),
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_place),
+                        contentDescription = null,
+                    )
+                },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                supportingText = if (locationTooLong) {
+                    { Text(stringResource(R.string.location_too_long)) }
+                } else {
+                    null
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (searchingPlace) {
+                Text(
+                    text = stringResource(R.string.task_location_searching),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                )
+            }
+            if (placeResults.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                ) {
+                    placeResults.forEach { place ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    val label = place.label.take(MAX_LOCATION_LENGTH)
+                                    location = label
+                                    selectedPlace = place.copy(label = label)
+                                    placeResults = emptyList()
+                                }
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_place),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = place.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+            selectedPlace?.let { place ->
+                Spacer(Modifier.height(8.dp))
+                LocationMiniMap(
+                    place = place,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             Spacer(Modifier.height(20.dp))
             PrimaryButton(
                 text = stringResource(R.string.action_save),
@@ -824,18 +917,13 @@ fun ProjectPickerSheet(
                     }
                 }
                 options.forEachIndexed { index, (project, depth) ->
-                    // Un separador corto entre proyectos principales: agrupa
-                    // cada proyecto con sus subproyectos sin sumar ruido.
+                    // El separador marca dónde empieza cada proyecto principal:
+                    // agrupa cada proyecto con sus subproyectos.
                     if (depth == 0 && index > 0) {
                         HorizontalDivider(
-                            modifier = Modifier.padding(
-                                start = 20.dp,
-                                end = 20.dp,
-                                top = 2.dp,
-                                bottom = 2.dp,
-                            ),
+                            modifier = Modifier.padding(vertical = 6.dp),
                             thickness = 1.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            color = MaterialTheme.colorScheme.outline,
                         )
                     }
                     Row(

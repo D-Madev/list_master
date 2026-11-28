@@ -83,6 +83,13 @@ import kotlinx.coroutines.launch
 val EaseOut: CubicBezierEasing = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
 val EaseStandard: CubicBezierEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
+/**
+ * Separación vertical entre las filas del árbol de un proyecto. Las guías se
+ * dibujan un poco más allá del borde para cruzar este espacio y no quedar
+ * cortadas entre una fila y la siguiente.
+ */
+val TreeRowGap: Dp = 12.dp
+
 @Composable
 fun SectionHeader(text: String, modifier: Modifier = Modifier) {
     Text(
@@ -616,7 +623,8 @@ fun CompletableText(
  * quedan cortadas en los bordes.
  *
  * [connectorInset] estira la horizontal para que toque el checkbox de la tarea
- * sin meterse debajo del icono de un subproyecto.
+ * sin meterse debajo del icono de un subproyecto. [connectorGap] alarga las
+ * verticales hacia abajo para cubrir la separación que queda entre filas.
  */
 @Composable
 fun TreeRow(
@@ -625,6 +633,7 @@ fun TreeRow(
     modifier: Modifier = Modifier,
     ancestorContinues: List<Boolean> = emptyList(),
     connectorInset: Dp = 0.dp,
+    connectorGap: Dp = 0.dp,
     hasChildren: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
@@ -639,6 +648,9 @@ fun TreeRow(
                 val radius = 8.dp.toPx()
                 val middle = size.height / 2f
                 val lineStyle = Stroke(width = stroke, cap = StrokeCap.Round)
+                // La guía baja un poco más para encontrarse con la fila de abajo
+                // aunque el listado tenga separación entre ítems.
+                val bottom = size.height + connectorGap.toPx()
 
                 // Ancestros: la vertical sigue mientras su rama tenga hermanos.
                 for (level in 1 until depth) {
@@ -647,7 +659,7 @@ fun TreeRow(
                     drawLine(
                         color = guideColor,
                         start = Offset(x, 0f),
-                        end = Offset(x, size.height),
+                        end = Offset(x, bottom),
                         strokeWidth = stroke,
                         cap = StrokeCap.Round,
                     )
@@ -669,7 +681,7 @@ fun TreeRow(
                     drawLine(
                         color = guideColor,
                         start = Offset(x, 0f),
-                        end = Offset(x, size.height),
+                        end = Offset(x, bottom),
                         strokeWidth = stroke,
                         cap = StrokeCap.Round,
                     )
@@ -688,7 +700,7 @@ fun TreeRow(
                     drawLine(
                         color = guideColor,
                         start = Offset(childX, middle),
-                        end = Offset(childX, size.height),
+                        end = Offset(childX, bottom),
                         strokeWidth = stroke,
                         cap = StrokeCap.Round,
                     )

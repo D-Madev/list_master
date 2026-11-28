@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ar.matias.listmaster.R
 import ar.matias.listmaster.domain.ProjectProgress
@@ -337,6 +338,7 @@ fun TaskRow(
     onOpen: (() -> Unit)?,
     modifier: Modifier = Modifier,
     ancestorContinues: List<Boolean> = emptyList(),
+    connectorGap: Dp = 0.dp,
 ) {
     val scheme = MaterialTheme.colorScheme
     val contentDescription = stringResource(
@@ -350,6 +352,7 @@ fun TaskRow(
         modifier = modifier.heightIn(min = 48.dp),
         ancestorContinues = ancestorContinues,
         connectorInset = 6.dp,
+        connectorGap = connectorGap,
     ) {
         TaskCheck(
             done = task.done,
@@ -421,6 +424,7 @@ fun SubprojectRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     ancestorContinues: List<Boolean> = emptyList(),
+    connectorGap: Dp = 0.dp,
     hasChildren: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -434,6 +438,7 @@ fun SubprojectRow(
             .clickable(onClick = onClick),
         ancestorContinues = ancestorContinues,
         connectorInset = (-8).dp,
+        connectorGap = connectorGap,
         hasChildren = hasChildren,
     ) {
         ProjectIcon(

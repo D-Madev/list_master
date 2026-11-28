@@ -61,6 +61,7 @@ import ar.matias.listmaster.domain.model.Project
 import ar.matias.listmaster.domain.model.ProjectStatus
 import ar.matias.listmaster.domain.model.Task
 import ar.matias.listmaster.ui.components.CenteredEmpty
+import ar.matias.listmaster.ui.components.CompletableText
 import ar.matias.listmaster.ui.components.ProjectIcon
 import ar.matias.listmaster.ui.components.ScreenTitle
 import ar.matias.listmaster.ui.components.TaskCheck
@@ -329,9 +330,15 @@ private fun PendingBlock(
                         .padding(start = indent),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // Mientras la fila sigue visible por la revelación, la tarea
+                    // ya está hecha: el check y el tachado se animan antes de
+                    // que desaparezca.
                     TaskCheck(
-                        done = false,
-                        contentDescription = stringResource(R.string.task_pending_description, task.title),
+                        done = task.done,
+                        contentDescription = stringResource(
+                            if (task.done) R.string.task_done_description else R.string.task_pending_description,
+                            task.title,
+                        ),
                         onToggle = { onToggleTask(task) },
                     )
                     Column(
@@ -341,10 +348,10 @@ private fun PendingBlock(
                             .clickable { onOpenTask(project, task) }
                             .padding(vertical = 6.dp),
                     ) {
-                        Text(
+                        CompletableText(
                             text = task.title,
+                            done = task.done,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = scheme.onSurface,
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
                         )

@@ -46,6 +46,7 @@ import ar.matias.listmaster.domain.ProjectTree
 import ar.matias.listmaster.domain.model.ListItem
 import ar.matias.listmaster.domain.model.Project
 import ar.matias.listmaster.domain.model.TaskList
+import ar.matias.listmaster.ui.components.ProjectIcon
 import ar.matias.listmaster.ui.theme.LocalExtendedColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -224,12 +225,20 @@ fun ProjectPickerSheet(
                 iconRes = R.drawable.ic_list,
                 onClick = { onSelect(null) },
             )
-            flattened.forEach { (project, depth) ->
+            flattened.forEachIndexed { index, (project, depth) ->
+                if (depth == 0 && index > 0) {
+                    // Marca dónde empieza cada proyecto principal.
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 6.dp),
+                        thickness = 1.dp,
+                        color = MaterialTheme.colorScheme.outline,
+                    )
+                }
                 PickerRow(
                     label = project.title,
                     depth = depth,
                     selected = current == project.id,
-                    iconRes = if (depth == 0) R.drawable.ic_folder else R.drawable.ic_layers,
+                    project = project,
                     onClick = { onSelect(project.id) },
                 )
             }
@@ -295,8 +304,9 @@ private fun PickerRow(
     label: String,
     depth: Int,
     selected: Boolean,
-    iconRes: Int,
     onClick: () -> Unit,
+    iconRes: Int? = null,
+    project: Project? = null,
 ) {
     Row(
         modifier = Modifier
@@ -306,12 +316,22 @@ private fun PickerRow(
             .padding(start = (depth * 16).dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (project != null) {
+            ProjectIcon(
+                icon = project.icon,
+                isSubproject = project.parentId != null,
+                contentDescription = null,
+                size = 20.dp,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else if (iconRes != null) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Spacer(Modifier.width(12.dp))
         Text(
             text = label,

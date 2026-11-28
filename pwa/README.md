@@ -60,7 +60,7 @@ recrea ni pierde título, fecha, descripción, prioridad, ubicación o estado.
 ### Sesión Web del celular
 
 Si tenés la app Android, desde **Ajustes → Sesión Web** podés abrir un enlace por 15
-minutos a 2 horas. Al abrirlo en la computadora, esta misma PWA arranca en **modo
+minutos, 2 horas o sin límite. Al abrirlo en la computadora, esta misma PWA arranca en **modo
 remoto**: lee y escribe contra el celular por la red local, en los dos sentidos. El
 celular sigue siendo la base; no hay cuenta ni servidor en internet y, al cerrar la
 sesión, no queda nada en la computadora. El detalle está en
@@ -129,6 +129,7 @@ pwa/
   sw.js                 Caché del shell para abrir sin conexión
   js/app.js             Estado, ruteo, hojas, acciones, import/export, tema
   js/views.js           Render de pantallas y componentes
+  js/location.js        Sugerencias de ubicación (Nominatim) y mini-mapa oscuro (OSM)
   js/domain.js          Reglas puras de proyectos, tareas y listas
   js/backup.js          Formato JSON compatible con Android
   js/store.js           IndexedDB + espejo en localStorage
@@ -154,7 +155,9 @@ El flujo completo —versión, tests, commit, push, APK y caché— está en el
 
 ## Alcance
 
-- Pensada para iPhone en orientación vertical; también funciona en escritorio.
+- Pensada para iPhone en orientación vertical; en escritorio la navegación pasa a una
+  barra lateral con buscador global (`Ctrl`/`⌘` + `K`) y el detalle de proyectos y
+  listas deja la ficha al costado.
 - Los datos son por navegador/perfil. No hay sincronización entre dispositivos.
 - Sin notificaciones push, sin segundo plano y sin acceso a contactos, cámara o
   ubicación.
@@ -162,4 +165,4 @@ El flujo completo —versión, tests, commit, push, APK y caché— está en el
 
 ## Versión
 
-La PWA acompaña la versión de Android: **1.9.0**.
+La PWA acompaña la versión de Android: **2.2.0**.

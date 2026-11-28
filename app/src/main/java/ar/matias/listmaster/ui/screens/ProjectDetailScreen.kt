@@ -1,5 +1,7 @@
 package ar.matias.listmaster.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,9 +34,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,6 +65,7 @@ import ar.matias.listmaster.ui.components.PriorityChip
 import ar.matias.listmaster.ui.components.PropertyRow
 import ar.matias.listmaster.ui.components.SubprojectRow
 import ar.matias.listmaster.ui.components.TaskRow
+import ar.matias.listmaster.ui.components.TreeRowGap
 import ar.matias.listmaster.ui.sheets.DeleteProjectDialog
 import ar.matias.listmaster.ui.sheets.PriorityPickerSheet
 import ar.matias.listmaster.ui.sheets.ProjectMenuSheet
@@ -169,7 +174,7 @@ fun ProjectDetailScreen(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 104.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(TreeRowGap),
         ) {
             item(key = "header") {
                 Column {
@@ -285,14 +290,30 @@ fun ProjectDetailScreen(
                 }
             }
 
-            if (doneCount > 0) {
+            if (progress.total > 0 || doneCount > 0) {
                 item(key = "done-toggle") {
+                    // El espacio del selector queda reservado aunque todavía no
+                    // haya tareas hechas: al completar la primera aparece en su
+                    // lugar y no empuja el árbol hacia abajo.
+                    val visible = doneCount > 0
+                    val alpha by animateFloatAsState(
+                        targetValue = if (visible) 1f else 0f,
+                        animationSpec = tween(durationMillis = 160),
+                        label = "doneToggleAlpha",
+                    )
                     Row(
                         modifier = Modifier
                             .animateItem()
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
-                            .clickable { onShowDoneTasksChange(!showDoneTasks) },
+                            .alpha(alpha)
+                            .then(
+                                if (visible) {
+                                    Modifier.clickable { onShowDoneTasksChange(!showDoneTasks) }
+                                } else {
+                                    Modifier.clearAndSetSemantics { }
+                                },
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -303,7 +324,10 @@ fun ProjectDetailScreen(
                         )
                         Switch(
                             checked = showDoneTasks,
-                            onCheckedChange = onShowDoneTasksChange,
+                            onCheckedChange = {
+                                if (visible) onShowDoneTasksChange(it)
+                            },
+                            enabled = visible,
                         )
                     }
                 }
@@ -366,6 +390,7 @@ fun ProjectDetailScreen(
                                 },
                                 onOpen = { taskEditor = TaskEditor(row.owner.id, row.task) },
                                 ancestorContinues = row.ancestorContinues,
+                                connectorGap = TreeRowGap,
                                 modifier = Modifier.animateItem(),
                             )
                         }
@@ -381,6 +406,7 @@ fun ProjectDetailScreen(
                                 isLast = row.isLast,
                                 onClick = { onOpenProject(row.project.id) },
                                 ancestorContinues = row.ancestorContinues,
+                                connectorGap = TreeRowGap,
                                 hasChildren = row.hasChildren,
                                 modifier = Modifier.animateItem(),
                             )

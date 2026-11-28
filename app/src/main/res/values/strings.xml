@@ -130,6 +130,7 @@
     <string name="task_description_placeholder">Notas, links, lo que quieras recordar</string>
     <string name="task_location_label">Ubicación</string>
     <string name="task_location_placeholder">Casa, oficina, una dirección</string>
+    <string name="task_location_searching">Buscando lugares…</string>
     <string name="location_too_long">La ubicación no puede superar los 200 caracteres.</string>
     <string name="project_parent_change">Cambiar el Proyecto Padre</string>
     <string name="project_parent_pick_title">Nuevo Proyecto Padre</string>
@@ -213,12 +214,14 @@
     <string name="settings_import_help">Reemplazá todo con un archivo exportado antes.</string>
     <string name="settings_about_body">List Master es tu espacio personal para proyectos, subproyectos, tareas y listas. Todo queda en este celular.</string>
     <string name="settings_web_session">Sesión Web</string>
-    <string name="settings_web_session_help">Abrí la app en la computadora por un rato. Los datos siguen en el celular y se sincronizan en los dos sentidos.</string>
+    <string name="settings_web_session_help">Abrí la app en la computadora por el tiempo que quieras. Los datos siguen en el celular y se sincronizan en los dos sentidos.</string>
     <string name="web_session_duration">Duración</string>
     <string name="web_session_15">15 min</string>
     <string name="web_session_30">30 min</string>
     <string name="web_session_60">1 h</string>
     <string name="web_session_120">2 h</string>
+    <string name="web_session_unlimited">Sin límite</string>
+    <string name="web_session_no_limit">Sin límite</string>
     <string name="web_session_start">Abrir Sesión Web</string>
     <string name="web_session_link_help">Abrí este enlace en el navegador y escribí el código. Tienen que estar en la misma red.</string>
     <string name="web_session_code">Código %1$s</string>
@@ -229,6 +232,9 @@
     <string name="web_session_stop">Cerrar</string>
     <string name="web_session_no_network">Conectate a una red Wi-Fi o a la red local para abrir la sesión.</string>
     <string name="web_session_error">No pudimos abrir la sesión web. Probá de nuevo.</string>
+    <string name="web_session_notification_title">Sesión Web abierta</string>
+    <string name="web_session_notification_channel">Sesión Web</string>
+    <string name="web_session_notification_channel_help">Mantiene la conexión con la computadora aunque salgas de la app.</string>
     <string name="action_add">Agregar</string>
 
     <string name="export_success">Listo, guardaste todo en «%1$s».</string>

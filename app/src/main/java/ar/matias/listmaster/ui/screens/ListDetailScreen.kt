@@ -68,6 +68,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import ar.matias.listmaster.R
@@ -89,6 +90,9 @@ import ar.matias.listmaster.ui.sheets.DeleteListDialog
 import ar.matias.listmaster.ui.sheets.ListItemDialog
 import ar.matias.listmaster.ui.sheets.ListMenuSheet
 import ar.matias.listmaster.ui.theme.LocalExtendedColors
+
+/** Separación entre filas del árbol de una lista; las guías la cruzan. */
+private val ListRowGap: Dp = 4.dp
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -360,7 +364,7 @@ fun ListDetailScreen(
                 .fillMaxSize()
                 .onGloballyPositioned { listTopPx = it.positionInRoot().y },
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(ListRowGap),
             userScrollEnabled = dragState == null,
         ) {
             item(key = "summary") {
@@ -487,6 +491,7 @@ fun ListDetailScreen(
                                 depth = row.depth,
                                 isLast = row.isLast,
                                 ancestorContinues = row.ancestorContinues,
+                                connectorGap = ListRowGap,
                                 onToggle = {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                     if (!item.done && !showDoneItems) completionReveal.reveal(item.id)
@@ -541,6 +546,7 @@ fun ListDetailScreen(
                                 depth = row.depth,
                                 isLast = row.isLast,
                                 ancestorContinues = row.ancestorContinues,
+                                connectorGap = ListRowGap,
                                 hasChildren = row.hasChildren,
                                 collapsed = row.collapsed,
                                 isDragging = isDraggingThis,
@@ -695,6 +701,7 @@ private fun ListItemRow(
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
     ancestorContinues: List<Boolean> = emptyList(),
+    connectorGap: Dp = 0.dp,
     showDragHandle: Boolean = false,
     isDragging: Boolean = false,
     dragHandleModifier: Modifier = Modifier,
@@ -713,6 +720,7 @@ private fun ListItemRow(
             .background(bg),
         ancestorContinues = ancestorContinues,
         connectorInset = 6.dp,
+        connectorGap = connectorGap,
     ) {
         TaskCheck(
             done = item.done,
@@ -762,6 +770,7 @@ private fun SublistHeaderRow(
     onToggleCollapse: () -> Unit,
     modifier: Modifier = Modifier,
     ancestorContinues: List<Boolean> = emptyList(),
+    connectorGap: Dp = 0.dp,
     isDragging: Boolean = false,
     dragHandleModifier: Modifier = Modifier,
 ) {
@@ -782,6 +791,7 @@ private fun SublistHeaderRow(
             .background(bg),
         ancestorContinues = ancestorContinues,
         connectorInset = (-8).dp,
+        connectorGap = connectorGap,
         hasChildren = hasChildren && !collapsed,
     ) {
         Icon(

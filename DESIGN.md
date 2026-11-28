@@ -173,6 +173,8 @@ Base de **4 dp**. Escala: 4, 8, 12, 16, 20, 24, 32.
 
 **Tablet:** no se diseña para tablet en el MVP. Si la app se abre en una pantalla ancha, el contenido se centra con un ancho máximo de 640 dp; no se estira una tarjeta a lo ancho de un tablet.
 
+**PWA de escritorio:** desde 900 px la navegación inferior pasa a una barra lateral fija de 268 px con el buscador global (`Ctrl`/`⌘` + `K`); el contenido se centra hasta 1120 px. Desde 1024 px, el detalle de proyecto o lista deja la ficha (progreso, propiedades, interruptores) en una columna al costado y el árbol o los ítems en la principal; desde 1120 px, proyectos, listas y pendientes se acomodan en tarjetas dentro de una grilla. El buscador devuelve proyectos, tareas, listas e ítems con su camino completo (`Proyecto › Tarea`) y resalta la coincidencia. Las hojas siguen siendo modales centrados. En móvil no cambia nada. El mini-mapa se oscurece siempre con un filtro para acompañar el tema y mantener los espacios verdes en verde oscuro.
+
 ## 2. Voz y copy
 
 ### 2.1 Rotulado

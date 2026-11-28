@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -193,6 +195,7 @@ fun SettingsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WebSessionBlock(
     session: WebSession.Snapshot?,
@@ -208,11 +211,15 @@ private fun WebSessionBlock(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 DurationOption(15, duration, stringResource(R.string.web_session_15)) { duration = it }
                 DurationOption(30, duration, stringResource(R.string.web_session_30)) { duration = it }
                 DurationOption(60, duration, stringResource(R.string.web_session_60)) { duration = it }
                 DurationOption(120, duration, stringResource(R.string.web_session_120)) { duration = it }
+                DurationOption(0, duration, stringResource(R.string.web_session_unlimited)) { duration = it }
             }
             Spacer(Modifier.height(16.dp))
             PrimaryButton(
@@ -254,10 +261,14 @@ private fun DurationOption(
 private fun WebSessionActive(session: WebSession.Snapshot, onStop: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
-    val remaining by produceState(initialValue = session.remainsMillis(), key1 = session.expiresAt) {
-        while (value > 0) {
+    val remaining by produceState<Long?>(initialValue = session.remainsMillis(), key1 = session.expiresAt) {
+        // Sin límite no hay cuenta regresiva: queda abierta hasta cerrarla.
+        if (session.expiresAt == null) return@produceState
+        while (true) {
             delay(1_000)
-            value = session.remainsMillis()
+            val next = session.remainsMillis() ?: break
+            value = next
+            if (next <= 0) break
         }
     }
 
@@ -282,12 +293,17 @@ private fun WebSessionActive(session: WebSession.Snapshot, onStop: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
+        val remainingText = when {
+            remaining == null -> stringResource(R.string.web_session_no_limit)
+            remaining!! > 60_000 -> stringResource(
+                R.string.web_session_remaining_minutes,
+                (remaining!! / 60_000).toInt() + 1,
+            )
+
+            else -> stringResource(R.string.web_session_remaining_soon)
+        }
         Text(
-            text = if (remaining > 60_000) {
-                stringResource(R.string.web_session_remaining_minutes, (remaining / 60_000).toInt() + 1)
-            } else {
-                stringResource(R.string.web_session_remaining_soon)
-            },
+            text = remainingText,
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

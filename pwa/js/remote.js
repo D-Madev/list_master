@@ -50,20 +50,29 @@ function dispatchUpdate() {
   globalThis.dispatchEvent(new CustomEvent('lm-remote-updated'));
 }
 
+async function pollOnce() {
+  try {
+    const payload = await readState();
+    showOffline(false);
+    if (payload.version !== version) {
+      version = payload.version;
+      dispatchUpdate();
+    }
+  } catch {
+    showOffline(true);
+  }
+}
+
 function startPolling() {
   if (polling) return;
-  polling = setInterval(async () => {
-    try {
-      const payload = await readState();
-      showOffline(false);
-      if (payload.version !== version) {
-        version = payload.version;
-        dispatchUpdate();
-      }
-    } catch {
-      showOffline(true);
-    }
-  }, POLL_MS);
+  polling = setInterval(pollOnce, POLL_MS);
+  // Al volver a la pestaña se consulta enseguida: el navegador congela los
+  // temporizadores en segundo plano y, si el celular siguió abierto, no hay
+  // que esperar al próximo ciclo para recuperar la conexión.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') pollOnce();
+  });
+  window.addEventListener('online', pollOnce);
 }
 
 const remote = {

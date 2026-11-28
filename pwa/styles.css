@@ -234,6 +234,33 @@ body.has-nav .screen {
   font-weight: 600;
 }
 
+.breadcrumb-link {
+  border-radius: 4px;
+  color: inherit;
+  font: inherit;
+}
+
+.breadcrumb-link:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.breadcrumb-sep {
+  margin: 0 6px;
+  color: var(--text-tertiary);
+}
+
+/* En móvil el detalle se apila; en escritorio la ficha queda al costado. */
+.detail-layout {
+  display: block;
+}
+
+.detail-aside,
+.detail-main {
+  min-width: 0;
+}
+
 /* Tarjetas y bloques */
 
 .card {
@@ -752,27 +779,106 @@ body.has-nav .fab {
   cursor: pointer;
 }
 
+/* Ocupa el mismo alto que el selector real, pero no se ve ni se toca. */
+.toggle-row.is-placeholder {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 /* Árbol de tareas */
 
 .tree {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
   margin: 6px 0 8px;
 }
 
-.tree-task {
-  margin-left: calc(var(--depth, 0) * 16px);
-  padding-left: 6px;
-  border-left: 1px solid var(--outline);
+.tree-task,
+.tree-project {
+  position: relative;
 }
 
-.tree-project {
-  margin-left: calc(var(--depth, 0) * 16px);
+.tree-task {
+  padding-left: 6px;
+}
+
+/* La guía se dibuja en un pseudo-elemento y no como borde: así atraviesa
+   enteros los subproyectos y no se corta en las esquinas redondeadas. */
+.tree-task::before,
+.tree-project::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  background: var(--outline);
+  pointer-events: none;
+}
+
+.tree-task:last-child::before {
+  bottom: 50%;
+}
+
+/* Un subproyecto cierra su guía en su propio codo. La rama de los hijos
+   arranca ahí mismo y sube hasta el centro de la fila padre, así la línea
+   sale de abajo del icono en vez de quedar cortada. */
+.tree-project:last-child::before {
+  display: none;
+}
+
+.tree-project:last-child > .subproject-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 50%;
+  background: var(--outline);
+  pointer-events: none;
+}
+
+.subproject-children > :first-child::before {
+  top: -23px;
+}
+
+/* Si el primer hijo es un subproyecto sin hermanos, su guía vive en la fila:
+   hay que estirarla igual hacia arriba para que salga del icono del padre. */
+.subproject-children > .tree-project:first-child:last-child > .subproject-row::before {
+  top: -23px;
+  height: calc(50% + 23px);
+}
+
+.subproject-row .icon-tile {
+  position: relative;
+  z-index: 1;
+}
+
+/* El codo une la vertical con el check de la tarea. */
+.tree-task::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 16px;
+  height: 1px;
+  background: var(--outline);
+  pointer-events: none;
 }
 
 .tree-project > .subproject-row {
-  border-left: 1px solid var(--outline);
+  position: relative;
+}
+
+.tree-branch {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 10px;
+  height: 1px;
+  background: var(--outline);
+  pointer-events: none;
 }
 
 .subproject-row {
@@ -808,8 +914,10 @@ body.has-nav .fab {
 .subproject-children {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin-left: 20px;
+  gap: 0;
+  margin-left: 0;
+  /* Un paso de 16 px por nivel: la guía del padre ya baja por el bloque. */
+  padding-left: 16px;
 }
 
 .subproject-children:empty {
@@ -1244,18 +1352,72 @@ body.has-nav .fab {
 }
 
 .sublist-children {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 0;
   margin-left: 18px;
   padding-left: 8px;
-  border-left: 1px solid var(--outline);
+}
+
+/* La guía de cada rama se dibuja en la fila hija para que no se corte
+   entre filas; el tallo sube hasta el centro de la lista padre. */
+.sublist-children::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  left: -9px;
+  width: 1px;
+  height: 23px;
+  background: var(--outline);
+  pointer-events: none;
+}
+
+.sublist-children > * {
+  position: relative;
+}
+
+.sublist-children > *::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -9px;
+  width: 1px;
+  background: var(--outline);
+  pointer-events: none;
+}
+
+.sublist-children > *::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -9px;
+  width: 10px;
+  height: 1px;
+  background: var(--outline);
+  pointer-events: none;
+}
+
+/* La última rama se detiene en su fila: no deja una guía colgando. */
+.sublist-children > *:last-child::before {
+  bottom: auto;
+  height: 50%;
+}
+
+/* Las listas hijas tienen su propia fila arriba del subárbol. */
+.sublist-children > .sublist-block::after {
+  top: 23px;
+}
+
+.sublist-children > .sublist-block:last-child::before {
+  height: 23px;
 }
 
 .list-rows {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 0;
   margin: 8px 0 14px;
 }
 
@@ -1435,6 +1597,15 @@ body.has-nav .fab {
 }
 
 /* Navegación inferior */
+
+.nav-brand,
+.nav-search {
+  display: none;
+}
+
+body:not(.has-nav) .bottom-nav {
+  display: none;
+}
 
 .bottom-nav {
   position: fixed;
@@ -1899,13 +2070,12 @@ body.has-nav .fab {
   background: var(--surface-alt);
 }
 
-/* Separador corto entre proyectos principales: agrupa cada uno con sus subproyectos. */
+/* Separador entre proyectos principales: agrupa cada uno con sus subproyectos. */
 .picker-divider {
-  width: calc(100% - 48px);
+  width: calc(100% - 24px);
   height: 1px;
-  margin: 2px 24px;
+  margin: 6px 12px;
   background: var(--outline);
-  opacity: 0.5;
 }
 
 .picker-icon {
@@ -2079,6 +2249,456 @@ body.sheet-open #toast-root {
   }
 }
 
+/* Escritorio: la barra inferior pasa a ser lateral y el contenido gana ancho.
+   En móvil no cambia nada. */
+
+@media (min-width: 900px) {
+  :root {
+    --sidebar-width: 268px;
+  }
+
+  #app {
+    padding-left: var(--sidebar-width);
+  }
+
+  .bottom-nav,
+  body:not(.has-nav) .bottom-nav {
+    top: 0;
+    right: auto;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: stretch;
+    gap: 4px;
+    width: var(--sidebar-width);
+    height: 100dvh;
+    padding: 26px 14px;
+    overflow-y: auto;
+    border-top: 0;
+    border-right: 1px solid var(--outline);
+    background: var(--surface);
+  }
+
+  .nav-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 10px 18px 12px;
+  }
+
+  .nav-brand-mark {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
+    border-radius: 12px;
+    background: var(--accent);
+    color: var(--on-accent);
+    box-shadow: var(--shadow-card);
+  }
+
+  .nav-brand-mark .brand-icon {
+    width: 21px;
+    height: 21px;
+  }
+
+  .nav-brand-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .nav-brand strong {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .nav-brand small {
+    color: var(--text-secondary);
+    font-size: 11.5px;
+  }
+
+  .nav-search {
+    display: block;
+    margin: 0 4px 16px;
+  }
+
+  .nav-search-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 42px;
+    padding: 0 10px;
+    border: 1px solid var(--outline);
+    border-radius: 12px;
+    background: var(--surface-alt);
+    transition: border-color 160ms ease, background-color 160ms ease,
+      box-shadow 160ms ease;
+  }
+
+  .nav-search-field:focus-within {
+    border-color: var(--text-tertiary);
+    background: var(--surface);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  .nav-search-icon {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+    color: var(--text-tertiary);
+  }
+
+  .nav-search-input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+  }
+
+  .nav-search-input::placeholder {
+    color: var(--text-tertiary);
+  }
+
+  .nav-search-input::-webkit-search-cancel-button {
+    appearance: none;
+  }
+
+  .nav-search-kbd {
+    padding: 2px 5px;
+    border: 1px solid var(--outline);
+    border-radius: 5px;
+    color: var(--text-tertiary);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
+  .search-results {
+    position: fixed;
+    z-index: 70;
+    max-height: min(430px, calc(100dvh - 120px));
+    overflow-y: auto;
+    padding: 6px;
+    border: 1px solid var(--outline);
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: var(--shadow-high);
+  }
+
+  .search-results[hidden] {
+    display: none;
+  }
+
+  .search-result {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    width: 100%;
+    padding: 9px 10px;
+    border-radius: 10px;
+    text-align: left;
+  }
+
+  .search-result:hover,
+  .search-result.is-active {
+    background: var(--surface-alt);
+  }
+
+  .search-result-icon {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    flex: 0 0 26px;
+    margin-top: 1px;
+    border-radius: 8px;
+    background: var(--surface-alt);
+    color: var(--text-secondary);
+  }
+
+  .search-kind-icon {
+    width: 15px;
+    height: 15px;
+  }
+
+  .search-path {
+    display: -webkit-box;
+    flex: 1;
+    min-width: 0;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: var(--text-secondary);
+  }
+
+  .search-label {
+    color: var(--text-tertiary);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .search-sep {
+    margin: 0 4px;
+    color: var(--text-tertiary);
+  }
+
+  .search-crumb {
+    color: var(--text-secondary);
+  }
+
+  .search-value {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .search-result mark {
+    padding: 0 1px;
+    border-radius: 3px;
+    background: var(--highlight-soft);
+    color: var(--highlight);
+    font-weight: 700;
+  }
+
+  .search-empty {
+    margin: 0;
+    padding: 14px 10px;
+    color: var(--text-secondary);
+    font-size: 13px;
+  }
+
+  .nav-item {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    min-height: 48px;
+    padding: 0 14px;
+    border-radius: 12px;
+    color: var(--text-secondary);
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .nav-item .nav-icon {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  .nav-item.is-active {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .nav-item.is-active .nav-icon {
+    background: transparent;
+  }
+
+  .screen,
+  body.has-nav .screen {
+    max-width: 980px;
+    padding: 42px 44px 72px;
+  }
+
+  .screen.has-fab,
+  body.has-nav .screen.has-fab {
+    max-width: 980px;
+    padding-bottom: 112px;
+  }
+
+  body[data-route='project'] .screen,
+  body[data-route='list'] .screen {
+    max-width: 840px;
+  }
+
+  body[data-route='settings'] .screen {
+    max-width: 760px;
+  }
+
+  .page-header {
+    margin-bottom: 22px;
+  }
+
+  .page-header h1 {
+    font-size: 32px;
+    letter-spacing: -0.025em;
+  }
+
+  .subtitle {
+    margin-top: 8px;
+    font-size: 16px;
+  }
+
+  .section-title {
+    margin-top: 28px;
+  }
+
+  .card {
+    padding: 20px;
+  }
+
+  .detail-title {
+    font-size: 24px;
+  }
+
+  .fab,
+  body.has-nav .fab {
+    right: max(32px, calc((100vw - var(--sidebar-width) - 980px) / 2 + 32px));
+    bottom: 32px;
+  }
+
+  #toast-root,
+  body.has-nav #toast-root {
+    right: 32px;
+    bottom: 32px;
+    left: calc(var(--sidebar-width) + 32px);
+  }
+
+  body.sheet-open #toast-root {
+    top: calc(14px + env(safe-area-inset-top));
+    bottom: auto;
+  }
+}
+
+@media (min-width: 1024px) {
+  .detail-layout {
+    display: grid;
+    grid-template-columns: minmax(230px, 300px) minmax(0, 1fr);
+    gap: 30px;
+    align-items: start;
+  }
+
+  .detail-aside {
+    position: sticky;
+    top: 32px;
+    min-width: 0;
+  }
+
+  .detail-main {
+    min-width: 0;
+  }
+
+  .detail-main .tree,
+  .detail-main .list-rows {
+    padding: 14px 16px;
+    border: 1px solid var(--outline);
+    border-radius: 18px;
+    background: var(--surface);
+    box-shadow: var(--shadow-card);
+  }
+
+  .detail-main .tree {
+    margin: 0;
+  }
+}
+
+@media (min-width: 1120px) {
+  body[data-route='projects'] .stack,
+  body[data-route='lists'] .stack,
+  body[data-route='pending'] .stack {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+
+  body[data-route='projects'] .stack > .section-title {
+    grid-column: 1 / -1;
+    margin: 6px 0 -4px 4px;
+  }
+
+  .compact-row {
+    padding-right: 16px;
+    border: 1px solid var(--outline);
+    border-radius: 16px;
+    background: var(--surface);
+    box-shadow: var(--shadow-card);
+    transition: background-color 160ms ease, border-color 160ms ease,
+      box-shadow 160ms ease, transform 160ms ease;
+  }
+}
+
+@media (min-width: 1280px) {
+  .screen,
+  body.has-nav .screen {
+    max-width: 1120px;
+    padding: 48px 52px 80px;
+  }
+
+  .screen.has-fab,
+  body.has-nav .screen.has-fab {
+    max-width: 1120px;
+    padding-bottom: 120px;
+  }
+
+  body[data-route='project'] .screen,
+  body[data-route='list'] .screen {
+    max-width: 1000px;
+  }
+
+  body[data-route='settings'] .screen {
+    max-width: 840px;
+  }
+
+  .page-header h1 {
+    font-size: 34px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .nav-item:hover {
+    background: var(--surface-alt);
+  }
+
+  .nav-item.is-active:hover {
+    background: var(--accent-soft);
+  }
+
+  .compact-row:hover,
+  .settings-row:hover,
+  .property-row:hover,
+  .picker-row:hover,
+  .location-suggestion:hover {
+    background: var(--surface-alt);
+  }
+
+  .compact-row:hover {
+    border-color: var(--text-tertiary);
+    transform: translateY(-1px);
+  }
+
+  .project-card:hover,
+  .list-card:hover {
+    border-color: var(--text-tertiary);
+  }
+
+  .icon-button:hover {
+    background: var(--surface-alt);
+  }
+
+  .text-button:hover,
+  .toolbar-link:hover {
+    color: var(--text);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -2154,3 +2774,93 @@ body.sheet-open #toast-root {
   box-shadow: var(--shadow-float);
 }
 
+
+/* Ubicación de tareas: sugerencias y mini-mapa */
+
+.location-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+}
+
+.location-suggestions[hidden] {
+  display: none;
+}
+
+.location-suggestion {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.location-suggestion:active {
+  background: var(--surface-sunken);
+}
+
+.location-map {
+  position: relative;
+  width: 100%;
+  height: 150px;
+  margin-top: 8px;
+  overflow: hidden;
+  border: 1px solid var(--outline);
+  border-radius: 14px;
+  background: #1d201f;
+}
+
+/* Sin lugar elegido no hay mosaicos: no ocupa lugar. */
+.location-map:empty {
+  display: none;
+}
+
+.location-tile {
+  position: absolute;
+  max-width: none;
+  user-select: none;
+  pointer-events: none;
+  /* Oscurece los mosaicos de OSM: los parques quedan en verde oscuro y el
+     pin rojo, que va fuera de la imagen, no se altera. */
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.92) saturate(0.85);
+}
+
+.location-pin {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  width: 16px;
+  height: 16px;
+  border-radius: 50% 50% 50% 0;
+  background: #c2403a;
+  transform: translate(-50%, -100%) rotate(-45deg);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.location-pin::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.location-credit {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  z-index: 3;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.82);
+  color: #303030;
+  font-size: 9px;
+  pointer-events: none;
+}

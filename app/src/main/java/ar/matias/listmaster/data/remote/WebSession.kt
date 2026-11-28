@@ -29,9 +29,11 @@ class WebSession(
     data class Snapshot(
         val url: String,
         val code: String,
-        val expiresAt: Long,
+        /** null cuando la sesión no tiene límite de tiempo. */
+        val expiresAt: Long?,
     ) {
-        fun remainsMillis(now: Long = System.currentTimeMillis()): Long = expiresAt - now
+        fun remainsMillis(now: Long = System.currentTimeMillis()): Long? =
+            expiresAt?.let { it - now }
     }
 
     sealed interface Result {
@@ -50,8 +52,9 @@ class WebSession(
     private val pendingEcho = AtomicInteger(0)
 
     /**
-     * Abre la sesión por [durationMillis]. Devuelve el enlace para compartir o
-     * el motivo por el que no se pudo.
+     * Abre la sesión por [durationMillis]. Un valor menor o igual a cero abre
+     * una sesión sin límite: sólo se cierra a mano desde Ajustes. Devuelve el
+     * enlace para compartir o el motivo por el que no se pudo.
      */
     suspend fun start(durationMillis: Long): Result {
         stop()
@@ -81,15 +84,24 @@ class WebSession(
             return Result.Failed(Reason.UNAVAILABLE)
         }
         server = current
+        val unlimited = durationMillis <= 0L
         val snapshot = Snapshot(
             url = "http://$address:$port",
             code = code,
-            expiresAt = System.currentTimeMillis() + durationMillis,
+            expiresAt = if (unlimited) null else System.currentTimeMillis() + durationMillis,
         )
         _snapshot.value = snapshot
-        expiryJob = scope.launch {
-            delay(durationMillis)
-            stop()
+        // El servidor vive en este proceso: el servicio en primer plano evita
+        // que Android lo congele cuando la app pasa a segundo plano. Si el
+        // sistema no lo permite, la sesión sigue funcionando en primer plano.
+        runCatching { WebSessionService.start(context, snapshot.url, snapshot.code) }
+        expiryJob = if (unlimited) {
+            null
+        } else {
+            scope.launch {
+                delay(durationMillis)
+                stop()
+            }
         }
         return Result.Started(snapshot)
     }
@@ -100,6 +112,7 @@ class WebSession(
         server?.stop()
         server = null
         _snapshot.value = null
+        WebSessionService.stop(context)
     }
 
     /** El celular cambió algo: el navegador tiene que volver a leer. */

@@ -11,7 +11,12 @@ teléfono.
 - No se cargan fuentes, scripts ni íconos desde CDN: todo viene del mismo sitio.
 - No se pide acceso a contactos, cámara, micrófono, ubicación, archivos ni
   notificaciones.
-- No hay sincronización entre dispositivos.
+- No hay cuentas ni sincronización en la nube. La **Sesión Web** sólo funciona
+  mientras el celular sirve la PWA dentro de la red local; al cerrarla no queda
+  nada del lado de la computadora.
+- Si escribís una ubicación, el texto se envía a Nominatim (OpenStreetMap) para
+  buscar sugerencias y el mini-mapa carga mosaicos de OpenStreetMap. Es el único
+  pedido externo, es opcional y no incluye el resto de tus datos.
 
 ## Qué se guarda y dónde
 
@@ -44,8 +49,9 @@ logs. La app no agrega ningún pedido adicional después de cargar.
 - No tiene telemetría de errores ni de uso.
 
 La política de seguridad del sitio (`Content-Security-Policy`) limita scripts, estilos,
-imágenes, fuentes y conexiones al propio origen. Aunque hubiera un error, la app no
-puede hablar con dominios externos.
+imágenes, fuentes y conexiones al propio origen, con dos excepciones para la ubicación:
+`nominatim.openstreetmap.org` (búsqueda) y `tile.openstreetmap.org` (mosaicos del mapa).
+Aunque hubiera un error, la app no puede hablar con ningún otro dominio.
 
 ## Respaldos
 

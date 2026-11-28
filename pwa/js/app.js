@@ -30,10 +30,12 @@ import {
 } from './domain.js';
 import { decodeBackup, encodeBackup } from './backup.js';
 import { loadData, loadSettings, saveData, saveSettings } from './store.js';
-import { ICON_KEYS, escapeHtml, icon } from './icons.js';
-import { formatLongDate, needsNav, renderNav, renderScreen } from './views.js';
+import { ICON_KEYS, escapeHtml, icon, projectIconMarkup } from './icons.js';
+import { attachLocationField } from './location.js';
+import { formatLongDate, needsNav, renderNav, renderScreen, renderSearchResults } from './views.js';
+import { buildSearchResults } from './search.js';
 
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.2.0';
 // Tachar tarda en verse y la fila se va suave: se re-renderiza al final.
 const COMPLETION_LEAVE_MS = 620;
 const COMPLETION_TOTAL_MS = 900;
@@ -56,6 +58,9 @@ let ui = {
   collapsedLists: new Set(),
   addingProjectId: null,
 };
+let searchState = { query: '', open: false, activeIndex: -1, results: [] };
+// Un resultado de búsqueda puede pedir abrir una hoja después de navegar.
+let pendingSheet = null;
 
 const sheets = [];
 let saveTimer = null;
@@ -75,6 +80,16 @@ const importInput = document.getElementById('import-input');
 // Arranque
 
 async function boot() {
+  // El servidor del celular inyecta js/remote.js en el <head>. Ese módulo pide
+  // el código y deja listo LM_REMOTE al final; hay que esperarlo antes de leer,
+  // si no arrancaríamos con la base local vacía y nunca se refrescaría.
+  if (!globalThis.LM_REMOTE && document.querySelector('script[src$="js/remote.js"]')) {
+    try {
+      await import('./remote.js');
+    } catch (error) {
+      console.warn('No se pudo iniciar el modo remoto.', error);
+    }
+  }
   data = await loadData();
   settings = normalizeSettings(loadSettings(DEFAULT_SETTINGS));
   applyTheme();
@@ -117,10 +132,12 @@ function parseRoute(hash) {
 
 function navigate(name, id = null) {
   closeAllSheets();
+  clearSearch();
   const target = `#/${name}${id ? `/${encodeURIComponent(id)}` : ''}`;
   if (location.hash === target) {
     route = parseRoute(target);
     render();
+    flushPendingSheet();
     return;
   }
   location.hash = target;
@@ -129,20 +146,122 @@ function navigate(name, id = null) {
 function handleHashChange() {
   route = parseRoute(location.hash);
   closeAllSheets();
+  clearSearch();
   render();
+  flushPendingSheet();
+}
+
+// Buscador del escritorio
+
+function clearSearch() {
+  searchState = { query: '', open: false, activeIndex: -1, results: [] };
+}
+
+function flushPendingSheet() {
+  if (!pendingSheet) return;
+  const pending = pendingSheet;
+  pendingSheet = null;
+  if (pending.type === 'task') openTaskSheet(pending.id);
+  else if (pending.type === 'item') openItemSheet(pending.id);
+}
+
+function focusSearch() {
+  const input = navRoot.querySelector('#global-search');
+  if (!input) return;
+  searchState.open = true;
+  updateSearchUi();
+  input.focus();
+  input.select();
+}
+
+function updateSearchUi() {
+  const input = navRoot.querySelector('#global-search');
+  const panel = navRoot.querySelector('#global-search-results');
+  if (!input || !panel) return;
+  searchState.results = buildSearchResults(data, searchState.query);
+  if (searchState.activeIndex >= searchState.results.length) {
+    searchState.activeIndex = searchState.results.length - 1;
+  }
+  const open = searchState.open && searchState.query.trim().length > 0;
+  input.setAttribute('aria-expanded', open ? 'true' : 'false');
+  panel.outerHTML = renderSearchResults(searchState);
+  positionSearchPanel();
+}
+
+function positionSearchPanel() {
+  const field = navRoot.querySelector('.nav-search-field');
+  const panel = navRoot.querySelector('#global-search-results');
+  if (!field || !panel) return;
+  const rect = field.getBoundingClientRect();
+  panel.style.left = `${Math.round(rect.left)}px`;
+  panel.style.top = `${Math.round(rect.bottom + 8)}px`;
+  panel.style.width = `${Math.round(Math.max(rect.width, 360))}px`;
+}
+
+function openSearchResult(element) {
+  const kind = element.dataset.kind;
+  const id = element.dataset.id;
+  const parentId = element.dataset.parent;
+  if (kind === 'project') {
+    navigate('project', id);
+    return;
+  }
+  if (kind === 'list') {
+    navigate('list', id);
+    return;
+  }
+  if (kind === 'task') {
+    if (route.name === 'project' && route.id === parentId) {
+      clearSearch();
+      render({ preserveScroll: true });
+      openTaskSheet(id);
+    } else {
+      pendingSheet = { type: 'task', id };
+      navigate('project', parentId);
+    }
+    return;
+  }
+  if (kind === 'item') {
+    if (route.name === 'list' && route.id === parentId) {
+      clearSearch();
+      render({ preserveScroll: true });
+      openItemSheet(id);
+    } else {
+      pendingSheet = { type: 'item', id };
+      navigate('list', parentId);
+    }
+  }
 }
 
 // Render
 
 function render({ preserveScroll = false } = {}) {
   const scroll = preserveScroll ? window.scrollY : 0;
+  const searchHadFocus =
+    document.activeElement instanceof HTMLElement &&
+    document.activeElement.id === 'global-search';
   const ctx = { data, settings, ui, route, version: APP_VERSION };
   appRoot.innerHTML = renderScreen(ctx);
-  navRoot.innerHTML = needsNav(route) ? renderNav(route) : '';
+  // La barra se oculta en móvil con CSS fuera de las pestañas; en escritorio
+  // queda como barra lateral también en el detalle de proyecto o lista.
+  if (searchState.query.trim()) {
+    searchState.results = buildSearchResults(data, searchState.query);
+    searchState.activeIndex = Math.min(searchState.activeIndex, searchState.results.length - 1);
+  }
+  navRoot.innerHTML = renderNav(route, searchState);
   document.body.classList.toggle('has-nav', needsNav(route));
   document.body.dataset.route = route.name;
   document.title = routeTitle(route);
   window.scrollTo(0, scroll);
+  positionSearchPanel();
+  // Un cambio remoto puede repintar mientras se escribe: no se pierde el foco.
+  if (searchHadFocus) {
+    const input = navRoot.querySelector('#global-search');
+    if (input) {
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    }
+  }
 }
 
 function routeTitle(current) {
@@ -174,6 +293,15 @@ function renderOverlay({ focus = false } = {}) {
       requestAnimationFrame(() => {
         const input = overlayRoot.querySelector('.sheet-layer:last-child [data-autofocus]');
         if (input && typeof input.focus === 'function') input.focus();
+      });
+    }
+  }
+  const topSheet = sheets[sheets.length - 1];
+  if (topSheet && topSheet.type === 'task') {
+    const layer = overlayRoot.querySelector('.sheet-layer:last-child');
+    if (layer) {
+      attachLocationField(layer, (label) => {
+        topSheet.draft.location = label;
       });
     }
   }
@@ -263,10 +391,6 @@ function renderTaskSheet(sheet, index) {
       <span class="field-label">Descripción <span class="optional">Opcional</span></span>
       <textarea class="input textarea" name="description" maxlength="2000" rows="3" autocapitalize="sentences" placeholder="Un detalle que no querés olvidar">${escapeHtml(draft.description)}</textarea>
     </label>
-    <label class="field">
-      <span class="field-label">Ubicación <span class="optional">Opcional</span></span>
-      <input class="input" name="location" value="${escapeHtml(draft.location || '')}" maxlength="200" autocomplete="off" autocapitalize="sentences" placeholder="Casa, oficina, una dirección">
-    </label>
     <div class="field">
       <span class="field-label">Prioridad</span>
       <div class="option-row">${priorityOptions('set-task-priority', draft.priority)}</div>
@@ -287,6 +411,12 @@ function renderTaskSheet(sheet, index) {
         ${icon('chevron-right', 'chevron muted')}
       </button>
       ${task ? '<p class="help">Podés moverla a otro proyecto sin recrearla.</p>' : ''}
+    </div>
+    <div class="field" data-location-field>
+      <span class="field-label">Ubicación <span class="optional">Opcional</span></span>
+      <input class="input" name="location" data-location-input value="${escapeHtml(draft.location || '')}" maxlength="200" autocomplete="off" autocapitalize="sentences" placeholder="Casa, oficina, una dirección" aria-autocomplete="list">
+      <div class="location-suggestions" data-location-suggestions hidden></div>
+      <div class="location-map" data-location-map></div>
     </div>
     ${sheet.error ? `<p class="form-error" role="alert">${escapeHtml(sheet.error)}</p>` : ''}
   `;
@@ -458,7 +588,7 @@ function renderProjectPicker(sheet, index) {
         .map(
           (row) => `${row.divider ? '<div class="picker-divider" role="separator"></div>' : ''}
           <button type="button" class="picker-row" data-action="choose-project" data-id="${escapeHtml(row.project.id)}" style="--picker-indent:${row.depth * 16}px">
-            <span class="picker-icon">${icon(row.project.parentId ? 'layers' : 'folder', 'small-icon')}</span>
+            <span class="picker-icon">${projectIconMarkup(row.project)}</span>
             <span class="picker-title">${escapeHtml(row.project.title)}</span>
             ${isClosed(row.project) ? `<span class="muted small">${escapeHtml(row.project.status)}</span>` : ''}
             ${sheet.currentId === row.project.id ? icon('check', 'picker-check') : ''}
@@ -651,10 +781,13 @@ function listPickerOptions(sheet) {
 
 function bindEvents() {
   document.addEventListener('click', onClick);
+  document.addEventListener('click', onDocumentClick);
   document.addEventListener('submit', onSubmit);
   document.addEventListener('change', onChange);
   document.addEventListener('input', onInput);
   document.addEventListener('keydown', onKeyDown);
+  document.addEventListener('focusin', onFocusIn);
+  window.addEventListener('resize', positionSearchPanel);
   window.addEventListener('hashchange', handleHashChange);
   window.addEventListener('pagehide', () => persist({ immediate: true }));
   document.addEventListener('pointerdown', onDragStart);
@@ -684,6 +817,21 @@ function onClick(event) {
   if (target.matches('input, select, textarea')) return;
   const action = target.dataset.action;
   handleAction(action, target, event);
+}
+
+function onDocumentClick(event) {
+  if (!searchState.open) return;
+  const target = event.target;
+  if (target instanceof Element && target.closest('.nav-search')) return;
+  searchState.open = false;
+  updateSearchUi();
+}
+
+function onFocusIn(event) {
+  const target = event.target;
+  if (!(target instanceof HTMLElement) || target.id !== 'global-search') return;
+  searchState.open = true;
+  updateSearchUi();
 }
 
 function onSubmit(event) {
@@ -775,6 +923,13 @@ function onChange(event) {
 function onInput(event) {
   const target = event.target;
   if (!(target instanceof HTMLInputElement) && !(target instanceof HTMLTextAreaElement)) return;
+  if (target.id === 'global-search') {
+    searchState.query = target.value;
+    searchState.open = true;
+    searchState.activeIndex = 0;
+    updateSearchUi();
+    return;
+  }
   if (!target.name) return;
   if (target.name === 'iconEmoji') {
     const sheet = sheets[sheets.length - 1];
@@ -791,6 +946,55 @@ function onInput(event) {
 }
 
 function onKeyDown(event) {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    focusSearch();
+    return;
+  }
+  if (event.key === 'Escape' && searchState.open) {
+    event.preventDefault();
+    searchState.open = false;
+    updateSearchUi();
+    const input = navRoot.querySelector('#global-search');
+    if (input && document.activeElement === input) input.blur();
+    return;
+  }
+  const target = event.target;
+  if (target instanceof HTMLElement && target.id === 'global-search') {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const count = searchState.results.length;
+      if (!count) return;
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      const next =
+        searchState.activeIndex < 0
+          ? 0
+          : (searchState.activeIndex + step + count) % count;
+      searchState.activeIndex = next;
+      updateSearchUi();
+      const active = navRoot.querySelector('.search-result.is-active');
+      if (active) active.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      const result =
+        searchState.results[searchState.activeIndex] || searchState.results[0];
+      if (!result) return;
+      const element = navRoot.querySelector(
+        `[data-action="search-open"][data-kind="${result.kind}"][data-id="${cssEscape(result.id)}"]`,
+      );
+      if (element) openSearchResult(element);
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      searchState.open = false;
+      updateSearchUi();
+      target.blur();
+      return;
+    }
+  }
   if (event.key !== 'Escape') return;
   if (sheets.length) {
     event.preventDefault();
@@ -822,6 +1026,9 @@ function handleAction(action, element, event) {
       return;
     case 'add-task-here':
       openNewTask(element.dataset.project);
+      return;
+    case 'search-open':
+      openSearchResult(element);
       return;
     case 'open-project':
       navigate('project', id);

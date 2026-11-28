@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- INTERNET solo para servir la sesión web por la red local: la app no
-         habla con ningún servidor de internet. -->
+    <!-- INTERNET para servir la sesión web por la red local y, solo cuando
+         escribís una ubicación, buscar sugerencias en Nominatim y traer los
+         mosaicos del mini-mapa desde OpenStreetMap. -->
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- La sesión web tiene que seguir atendiendo cuando la app queda en
+         segundo plano: el servicio en primer plano evita que Android congele
+         el proceso y corte la conexión de la computadora. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- Sin permisos de almacenamiento: los datos quedan en el celular y el
          export/import usa el selector de archivos del sistema. -->
@@ -25,6 +32,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".data.remote.WebSessionService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Sesión web local para editar los datos desde la computadora" />
+        </service>
     </application>
 
 </manifest>
