@@ -13,16 +13,16 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: .
+        working-directory: ./app
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Debug estructura
+      - name: Debug estructura repo
         run: |
-          pwd
           ls -la
-          find . -name "gradlew" -o -name "build.gradle*" | head -10
+          ls -la app/
+          ls -la app/gradlew 2>/dev/null || echo "gradlew no encontrado en app/"
 
       - name: Configurar JDK 17
         uses: actions/setup-java@v4
