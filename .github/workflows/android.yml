@@ -22,17 +22,13 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      - name: Configurar Android SDK (manual)
-        run: |
-          # Instala cmdline-tools latest
-          sdkmanager --install "cmdline-tools;latest" >/dev/null
-          # Acepta licencias
-          yes | sdkmanager --licenses >/dev/null
-          # Instala platform, build-tools, ndk
-          sdkmanager --install "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125" >/dev/null
-        env:
-          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-          PATH: /usr/local/lib/android/sdk/cmdline-tools/latest/bin:/usr/local/lib/android/sdk/platform-tools:${PATH}
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          api-level: 34
+          ndk-version: r26d
+          build-tools-version: 34.0.0
+          cache: gradle
 
       - name: Permiso de ejecución a Gradle
         run: chmod +x gradlew
