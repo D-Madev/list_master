@@ -18,11 +18,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Debug estructura repo
+      - name: Debug estructura
         run: |
-          ls -la
-          ls -la app/
-          ls -la app/gradlew 2>/dev/null || echo "gradlew no encontrado en app/"
+          pwd
+          ls -la gradlew
+          ls -la build.gradle.kts
 
       - name: Configurar JDK 17
         uses: actions/setup-java@v4
@@ -62,12 +62,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: listmaster-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: build/outputs/apk/release/*.apk
           retention-days: 30
 
       - name: Crear Release si hay tag
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: app/build/outputs/apk/release/*.apk
+          files: build/outputs/apk/release/*.apk
           generate_release_notes: true
