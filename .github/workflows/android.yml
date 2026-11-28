@@ -44,6 +44,7 @@ jobs:
 
       - name: Permiso de ejecución a Gradle
         run: chmod +x gradlew
+        working-directory: .
 
       - name: Compilar APK release
         run: ./gradlew assembleRelease
