@@ -2250,9 +2250,10 @@ body.sheet-open #toast-root {
 }
 
 /* Escritorio: la barra inferior pasa a ser lateral y el contenido gana ancho.
-   En móvil no cambia nada. */
+   En móvil no cambia nada. Se pide además altura: un iPhone acostado supera
+   los 900 px de ancho y tiene que seguir viéndose como móvil. */
 
-@media (min-width: 900px) {
+@media (min-width: 900px) and (min-height: 520px) {
   :root {
     --sidebar-width: 268px;
   }
