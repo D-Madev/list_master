@@ -107,7 +107,7 @@ La regla exacta de cálculo vive en `docs/decisiones/0003-modelo-de-datos.md`; s
   - `Corrige el progreso de los subproyectos vacíos`
 - Sin prefijos tipo `feat:` ni `fix:`: el repo no los usa.
 - El commit incluye código, tests y documentación del corte. No se mezclan cortes.
-- Antes de commitear: `git diff --check`, build, tests y una mirada al diff. Nunca se commitean APKs, `local.properties`, keystores ni capturas temporales.
+- Antes de commitear: `git diff --check`, build, tests y una mirada al diff. Nunca se commitean APKs sueltos, `local.properties`, keystores ni capturas temporales. La única excepción es `listmaster.apk` en la raíz, que se versiona como copia instalable (ver `0005-publicacion-del-apk.md`).
 - No se commitea si la build o los tests fallan. Si el corte es grande, se parte; no se “commitea igual y se arregla después”.
 
 ## Ramas y versiones

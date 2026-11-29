@@ -6,9 +6,16 @@ captures/
 .cxx/
 local.properties
 *.apk
+# El APK de la versión actual sí se versiona: es el que se descarga del repo.
+!listmaster.apk
 *.aab
 *.iml
 *.hprof
+
+# Toolchains descargados a mano: no son parte del proyecto.
+cmdline-tools*.zip
+gradle-*-bin.zip
+gradle-*/
 
 # Firmas y secretos: nunca se commitean
 *.jks

@@ -8,66 +8,68 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./app
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Debug estructura
-        run: |
-          pwd
-          ls -la gradlew
-          ls -la build.gradle.kts
+        uses: actions/checkout@v4
 
       - name: Configurar JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
 
-      - name: Instalar Android SDK manual
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # El runner ya trae el SDK; esto solo asegura la plataforma y las
+      # build-tools que pide app/build.gradle.kts. Si no está sdkmanager,
+      # se sigue igual: AGP descarga lo que falte.
+      - name: Asegurar Android SDK 34
         run: |
-          # Descargar e instalar cmdline-tools
-          mkdir -p $ANDROID_SDK_ROOT/cmdline-tools
-          cd $ANDROID_SDK_ROOT/cmdline-tools
-          wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O cmdline-tools.zip
-          unzip -q cmdline-tools.zip
-          mv cmdline-tools latest
-          rm cmdline-tools.zip
-          
-          # Acepta licencias
-          yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses
-          
-          # Instala platform, build-tools, ndk
-          $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager \
-            "platforms;android-34" \
-            "build-tools;34.0.0" \
-            "ndk;26.1.10909125"
-        env:
-          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-
-      - name: Permiso de ejecución a Gradle
-        run: chmod +x gradlew
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0"
+          else
+            echo "sdkmanager no encontrado en $SDK; se usa el SDK del runner."
+          fi
 
       - name: Compilar APK release
-        run: ./gradlew assembleRelease
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Leer la versión
+        id: version
+        run: |
+          VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          echo "name=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Preparar listmaster.apk
+        run: cp app/build/outputs/apk/release/app-release.apk listmaster.apk
 
       - name: Subir APK como artifact
         uses: actions/upload-artifact@v4
         with:
-          name: listmaster-apk
-          path: app/build/outputs/apk/release/*.apk
+          name: listmaster-apk-${{ steps.version.outputs.name }}
+          path: listmaster.apk
           retention-days: 30
 
-      - name: Crear Release si hay tag
-        if: startsWith(github.ref, 'refs/tags/')
+      # Cada push a main deja el APK en la release v<versión>. Así
+      # /releases/latest siempre descarga la versión del código actual.
+      - name: Publicar release con el APK
         uses: softprops/action-gh-release@v2
         with:
-          files: app/build/outputs/apk/release/*.apk
+          tag_name: v${{ steps.version.outputs.name }}
+          name: List Master ${{ steps.version.outputs.name }}
+          files: listmaster.apk
           generate_release_notes: true
+          make_latest: true

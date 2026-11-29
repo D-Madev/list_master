@@ -18,7 +18,7 @@ Verificado el 29/10/2026:
 | Recurso | Dónde | Estado |
 |---|---|---|
 | JDK 17 (Temurin 17.0.20.1+1) | `D:\src\tools\jdk-17.0.20.1+1` | Instalado |
-| Gradle 8.9 | `D:\src\tools\gradle-8.9\bin\gradle.bat` | Instalado; arranca con el JDK 17 |
+| Gradle 8.9 | wrapper versionado en la raíz (`./gradlew`) | Versionado; usa la distribución 8.9 |
 | Android SDK | `D:\src\tools\android-sdk` | `platforms/android-34`, `build-tools/34.0.0`, `platform-tools` |
 | AGP 8.5.2 | caché de Gradle | Presente |
 | Kotlin 2.0.21 + KSP 2.0.21-1.0.28 | caché de Gradle | Presentes |
@@ -31,8 +31,8 @@ Verificado el 29/10/2026:
 No hace falta Android Studio, ni descargar un SDK nuevo, ni instalar otro JDK. La app de referencia se compila con:
 
 ```bash
-JAVA_HOME=/d/src/tools/jdk-17.0.20.1+1 \
-/d/src/tools/gradle-8.9/bin/gradle.bat assembleDebug
+export JAVA_HOME=/d/src/tools/jdk-17.0.20.1+1
+./gradlew assembleDebug
 ```
 
 La Figtree se puede reutilizar copiando el `.ttf` y su licencia; es un activo, no código de la app de sueño. El resto de los componentes visuales se construyen de nuevo para List Master.

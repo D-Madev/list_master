@@ -1,0 +1,12 @@
+# El wrapper de Gradle tiene que viajar con LF: con CRLF, GitHub Actions falla
+# con "bad interpreter". El .bat sí va con CRLF.
+gradlew text eol=lf
+gradlew.bat text eol=crlf
+
+# Binarios: no se tocan ni se convierten.
+*.apk binary
+*.jar binary
+*.jks binary
+*.keystore binary
+*.png binary
+*.ttf binary

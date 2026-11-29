@@ -26,7 +26,14 @@ Es una app Android propia. Los datos quedan en el celular, sin cuenta ni servido
 - Base monocroma (blanco, negro y grises) con color semántico en prioridad, estado y progreso; detalle fiel a la tarjeta de referencia.
 - Sin cuenta, sin nube, sin analytics ni permisos de almacenamiento. El permiso de red se usa para servir la Sesión Web dentro de la red local y, si escribís una ubicación con internet, para pedir sugerencias a OpenStreetMap (Nominatim) y traer el mini-mapa. Esos pedidos llevan solo el texto que buscás, nunca el resto de tus datos.
 
-El APK listo para instalar se genera en la raíz del proyecto como **`ListMaster.apk`**. No se versiona: `.gitignore` excluye `*.apk`. Si alguna vez hace falta adjuntarlo al repo, se agrega a mano con `git add -f ListMaster.apk`.
+El APK listo para instalar se publica como **`listmaster.apk`** en la raíz del repo y, además, en la release de GitHub de la versión actual. El archivo de la raíz **sí se versiona**: es la copia que se puede descargar aunque falle la CI. Los demás APKs (debug, `app-release.apk`) quedan ignorados.
+
+Descarga directa de la última versión:
+
+- <https://github.com/D-Madev/list_master/releases/latest/download/listmaster.apk>
+- <https://github.com/D-Madev/list_master/raw/main/listmaster.apk>
+
+Cualquier otro enlace puede apuntar a una versión vieja. El flujo completo de build y publicación está en [AGENTS.md](AGENTS.md).
 
 El archivo **`list-master-import.json`** es un respaldo listo para importar: trae los proyectos en marcha del vault, el recordatorio personal y la lista del MCU en orden cronológico. Se importa desde **Ajustes → Importar JSON** y reemplaza todo el contenido actual.
 
@@ -63,12 +70,12 @@ No hay backend, cuentas, analytics ni CDN. La PWA no tiene dependencias: se sirv
 
 ## Cómo instalar
 
-Copiá `ListMaster.apk` al celular y abrilo. Android va a pedir permiso para instalar apps de esa fuente; después se instala como cualquier APK. No requiere Android Studio ni conexión.
+Descargá `listmaster.apk` (desde la release o desde la raíz del repo), copialo al celular y abrilo. Android va a pedir permiso para instalar apps de esa fuente; después se instala como cualquier APK. No requiere Android Studio ni conexión.
 
 También se puede instalar por cable con `adb`:
 
 ```bash
-/d/src/tools/android-sdk/platform-tools/adb.exe install -r ListMaster.apk
+/d/src/tools/android-sdk/platform-tools/adb.exe install -r listmaster.apk
 ```
 
 ## Versión web (iPhone)
@@ -83,11 +90,11 @@ del teléfono. Se instala desde Safari con **Compartir → Agregar a pantalla de
 
 ## Cómo compilar
 
-No hace falta Android Studio: alcanza con el JDK 17, Gradle 8.9 y el SDK de Android que ya están en esta PC.
+No hace falta Android Studio: alcanza con el JDK 17 y el SDK de Android que ya están en esta PC. El proyecto usa el wrapper real de Gradle 8.9 versionado en la raíz.
 
 ```bash
-JAVA_HOME=/d/src/tools/jdk-17.0.20.1+1 \
-/d/src/tools/gradle-8.9/bin/gradle.bat assembleDebug
+export JAVA_HOME=/d/src/tools/jdk-17.0.20.1+1
+./gradlew assembleDebug
 ```
 
 El APK de debug queda en `app/build/outputs/apk/debug/app-debug.apk`.
@@ -95,19 +102,23 @@ El APK de debug queda en `app/build/outputs/apk/debug/app-debug.apk`.
 Para generar el APK de release (firmado con la clave de debug, porque la app no va a Play Store):
 
 ```bash
-JAVA_HOME=/d/src/tools/jdk-17.0.20.1+1 \
-/d/src/tools/gradle-8.9/bin/gradle.bat assembleRelease
+export JAVA_HOME=/d/src/tools/jdk-17.0.20.1+1
+./gradlew assembleRelease
 ```
 
 El resultado queda en `app/build/outputs/apk/release/app-release.apk`.
 
-Después copialo a la raíz como `ListMaster.apk`, que es el archivo que se instala en el celular (no se versiona; ver [Flujo de cada cambio](#flujo-de-cada-cambio)).
+Después copialo a la raíz como `listmaster.apk`, que es el archivo que se instala en el celular y que se versiona (ver [Flujo de cada cambio](#flujo-de-cada-cambio)).
+
+```bash
+cp app/build/outputs/apk/release/app-release.apk listmaster.apk
+```
 
 ## Tests
 
 ```bash
-JAVA_HOME=/d/src/tools/jdk-17.0.20.1+1 \
-/d/src/tools/gradle-8.9/bin/gradle.bat testDebugUnitTest
+export JAVA_HOME=/d/src/tools/jdk-17.0.20.1+1
+./gradlew testDebugUnitTest
 ```
 
 Cubren el cálculo de progreso, las reglas del árbol, la validación del export/import (incluidos archivos dañados, ciclos, profundidad e ids repetidos) y un smoke test de la navegación con Robolectric.
@@ -153,14 +164,12 @@ Ejecutá solo lo que corresponda a la parte que tocaste:
 
 ```bash
 # Android: tests y APK de release
-JAVA_HOME=/d/src/tools/jdk-17.0.20.1+1 \
-/d/src/tools/gradle-8.9/bin/gradle.bat testDebugUnitTest
+export JAVA_HOME=/d/src/tools/jdk-17.0.20.1+1
+./gradlew testDebugUnitTest
+./gradlew assembleRelease
 
-JAVA_HOME=/d/src/tools/jdk-17.0.20.1+1 \
-/d/src/tools/gradle-8.9/bin/gradle.bat assembleRelease
-
-# Copiar el APK a la raíz (no se versiona)
-cp app/build/outputs/apk/release/app-release.apk ListMaster.apk
+# Copiar el APK a la raíz: este archivo SÍ se versiona
+cp app/build/outputs/apk/release/app-release.apk listmaster.apk
 ```
 
 ```bash
@@ -179,8 +188,8 @@ Antes de commitear, probar a mano lo que se tocó:
 ### 3. Commit y push
 
 - Un commit por cambio terminado, en español y en imperativo: `Sube la version a 2.2.0: ...`.
-- El commit incluye código, tests, versión y documentación en el mismo corte.
-- Nunca se commitea `ListMaster.apk` (está ignorado); el APK se regenera desde el código.
+- El commit incluye código, tests, versión, `listmaster.apk` y documentación en el mismo corte.
+- El único APK versionado es `listmaster.apk` en la raíz; los demás quedan ignorados.
 
 ```bash
 git add -A
@@ -193,8 +202,12 @@ git push origin main
 - **PWA:** el push a `main` dispara `.github/workflows/pages.yml` y publica `pwa/` en
   <https://d-madev.github.io/list_master/>. Verificar en **Actions** que el deploy terminó
   en verde y abrir la URL en una ventana privada.
-- **Android:** el APK queda en `ListMaster.apk`; se copia al celular e instala con
-  `adb install -r ListMaster.apk` o abriéndolo desde el teléfono.
+- **Android:** el push dispara `.github/workflows/android.yml`, que compila y crea la
+  release `v<versión>` con `listmaster.apk`. Verificar en **Actions** que el job terminó
+  en verde y descargar desde
+  <https://github.com/D-Madev/list_master/releases/latest/download/listmaster.apk>.
+  También queda la copia versionada en la raíz del repo. Se instala con
+  `adb install -r listmaster.apk` o abriéndolo desde el teléfono.
 - **Caché de la PWA:** si después del deploy se ve una versión vieja, confirmar que
   `CACHE_VERSION` cambió, recargar sin caché y, en el iPhone, cerrar y volver a abrir la
   app instalada. GitHub Pages tarda unos minutos en propagar; no alcanza con recargar
@@ -206,19 +219,22 @@ El cambio está terminado cuando:
 
 - [ ] Los tests de la parte tocada pasan.
 - [ ] La versión correcta quedó actualizada.
-- [ ] El APK se regeneró si cambió Android.
+- [ ] El APK se regeneró si cambió Android y `listmaster.apk` quedó actualizado.
 - [ ] `CACHE_VERSION` subió si cambió el shell de la PWA.
 - [ ] Se probó a mano en claro y oscuro.
 - [ ] El commit está pusheado a `main`.
 - [ ] El deploy de la PWA está en verde y la URL abre.
+- [ ] La release `v<versión>` de Android existe y descarga la versión nueva.
 - [ ] Si hubo una decisión nueva, quedó anotada en `docs/decisiones/`.
 
 ## Documentación
 
+- [Cómo se trabaja en este repo](AGENTS.md): build, tests, versión, publicación y reglas.
 - [Alcance y decisiones](docs/decisiones/0000-alcance.md): qué entra, qué no, y qué está abierto.
 - [Plataforma y stack](docs/decisiones/0001-plataforma-y-stack.md): la tecnología elegida y por qué.
 - [Metodología](docs/decisiones/0002-metodologia.md): cortes verticales, tests y commits.
 - [Modelo de datos](docs/decisiones/0003-modelo-de-datos.md): entidades, progreso, export/import y decisiones adoptadas.
+- [Publicación del APK](docs/decisiones/0005-publicacion-del-apk.md): wrapper real, release automática y APK versionado.
 - [Diseño](DESIGN.md): identidad visual, componentes, pantallas y criterios de UX/UI.
 - [Prompt de inicio](docs/prompt-inicial.md): el prompt con el que arranca cada sesión de trabajo.
 - [Tarjeta de progreso](docs/referencias/tarjeta-progreso.png): referencia visual de la tarjeta de proyecto.
