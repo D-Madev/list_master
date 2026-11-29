@@ -136,3 +136,17 @@ vieja: usar siempre las dos de arriba. No hay otra fuente oficial.
    build roto.
 4. Si el APK de la raíz ya está bueno, la release se puede crear a mano:
    `gh release create v2.2.0 listmaster.apk --title "List Master 2.2.0"`.
+
+## Si la build local se cuelga
+
+En esta PC el daemon de Kotlin a veces no conecta y Gradle sigue en modo
+in-process:
+
+```
+e: Could not connect to Kotlin compile daemon
+Using fallback strategy: Compile without Kotlin daemon
+```
+
+No es un error: la compilación continúa, solo tarda más. Si se hace eterna, la
+vía confiable es pushear a `main` y dejar que la CI compile; el APK queda en la
+release y en `listmaster.apk`.
