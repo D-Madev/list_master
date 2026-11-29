@@ -17,9 +17,11 @@ cmdline-tools*.zip
 gradle-*-bin.zip
 gradle-*/
 
-# Firmas y secretos: nunca se commitean
+# Firmas y secretos: la clave de release de esta app personal sí se versiona
+# para que la CI y la PC firmen igual. El resto de keystores no se commitea.
 *.jks
 *.keystore
+!keystore/listmaster.jks
 
 # IDE y sistema
 .idea/

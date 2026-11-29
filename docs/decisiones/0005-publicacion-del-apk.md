@@ -35,7 +35,12 @@ sabía cuál de los tres APKs era el bueno.
 3. **Cada push a `main` publica una release `v<versión>`** con el APK adjunto.
    El workflow compila con el wrapper desde la raíz y sube el artifact con la
    versión en el nombre.
-4. **Dos URLs oficiales de descarga**, ninguna más:
+4. **Una sola clave de firma, versionada:** `keystore/listmaster.jks`. La usan la
+   PC y la CI. Antes, cada build usaba la clave de debug de su máquina, así que
+   el APK de la CI no se podía instalar encima del APK compilado en la PC
+   (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`): Android seguía mostrando la versión
+   vieja aunque el archivo descargado fuera nuevo.
+5. **Dos URLs oficiales de descarga**, ninguna más:
    - <https://github.com/D-Madev/list_master/releases/latest/download/listmaster.apk>
    - <https://github.com/D-Madev/list_master/raw/main/listmaster.apk>
 
@@ -65,10 +70,26 @@ sabía cuál de los tres APKs era el bueno.
 - No se inventan wrappers ni scripts que llamen a un Gradle externo.
 - La versión del APK se verifica con `aapt dump badging listmaster.apk` antes de
   commitear.
+- La firma no se cambia: `keystore/listmaster.jks` es la identidad de la app.
+
+## Migración desde una firma distinta
+
+Si un APK nuevo no se deja instalar encima del que ya está en el celular
+(`INSTALL_FAILED_UPDATE_INCOMPATIBLE` o “app no instalada”), es porque el
+instalado se firmó con otra clave. Una sola vez:
+
+1. **Ajustes → Exportar Todo** en la app vieja y guardar el JSON.
+2. Desinstalar la app.
+3. Instalar el APK nuevo.
+4. **Ajustes → Importar JSON** con el respaldo.
+
+Después de eso, todas las versiones siguientes usan la misma clave y se
+actualizan sin desinstalar.
 
 ## Archivos
 
 - `gradlew`, `gradlew.bat`, `gradle/wrapper/`: wrapper real versionado.
+- `keystore/listmaster.jks`: clave de firma compartida entre la PC y la CI.
 - `.github/workflows/android.yml`: build desde la raíz, artifact y release.
 - `.gitignore`: excepción `!listmaster.apk` y bloqueo de toolchains.
 - `AGENTS.md`: instructivo completo de build, pruebas y publicación.

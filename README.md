@@ -44,7 +44,7 @@ El archivo **`list-master-import.json`** es un respaldo listo para importar: tra
 | Android | Kotlin 2.0.21, Jetpack Compose (BOM 2024.09.03), Material 3, Room 2.6.1 con KSP, Gson 2.10.1, minSdk 28, target/compileSdk 34, JDK 17, Gradle 8.9, AGP 8.5.2 |
 | PWA | HTML + CSS + JavaScript ES modules, sin framework ni build. IndexedDB con espejo en `localStorage`, service worker cache-first, Web App Manifest y Figtree variable (OFL) |
 | Pruebas | JUnit 4 + Robolectric + `kotlinx-coroutines-test` en Android; `node:test` en la PWA |
-| Publicación | APK Android firmado con la clave de debug; PWA estática en GitHub Pages mediante `.github/workflows/pages.yml` |
+| Publicación | APK Android firmado con una clave fija versionada (`keystore/listmaster.jks`); PWA estática en GitHub Pages mediante `.github/workflows/pages.yml` |
 
 No hay backend, cuentas, analytics ni CDN. La PWA no tiene dependencias: se sirve tal como está. La única excepción es la **Sesión Web**, donde el propio celular sirve la PWA dentro de la red local por un rato. Para la ubicación, el buscador usa Nominatim y los mosaicos del mapa vienen de OpenStreetMap, oscurecidos para acompañar el tema; si esos pedidos fallan, la ubicación se sigue pudiendo escribir a mano.
 
@@ -78,6 +78,11 @@ También se puede instalar por cable con `adb`:
 /d/src/tools/android-sdk/platform-tools/adb.exe install -r listmaster.apk
 ```
 
+Si Android dice que no puede instalar la actualización, el APK que está en el
+celular se firmó con otra clave. Una sola vez: **Ajustes → Exportar Todo**,
+desinstalar la app, instalar el APK nuevo e **Importar JSON**. Desde 2.2.0 todas
+las versiones comparten la misma firma y se actualizan sin desinstalar.
+
 ## Versión web (iPhone)
 
 En `pwa/` hay un gemelo web instalable en iPhone, con las mismas funciones y el mismo
@@ -99,7 +104,7 @@ export JAVA_HOME=/d/src/tools/jdk-17.0.20.1+1
 
 El APK de debug queda en `app/build/outputs/apk/debug/app-debug.apk`.
 
-Para generar el APK de release (firmado con la clave de debug, porque la app no va a Play Store):
+Para generar el APK de release (firmado con la clave fija del repo, porque la app no va a Play Store):
 
 ```bash
 export JAVA_HOME=/d/src/tools/jdk-17.0.20.1+1

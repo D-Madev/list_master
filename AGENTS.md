@@ -41,6 +41,14 @@ En Windows, desde Git Bash:
 export JAVA_HOME=/d/src/tools/jdk-17.0.20.1+1
 ```
 
+### Firma
+
+La release se firma con **`keystore/listmaster.jks`**, versionado a propósito
+(alias `androiddebugkey`, contraseña `android`). La usan tanto la PC como la CI.
+No se cambia nunca: si cambia la clave, Android rechaza instalar la versión nueva
+encima de la vieja (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`) y hay que desinstalar,
+perdiendo los datos si no se exportó antes.
+
 ## Compilar y probar
 
 Siempre desde la raíz del repo.
@@ -49,7 +57,7 @@ Siempre desde la raíz del repo.
 # Tests de Android
 ./gradlew testDebugUnitTest
 
-# APK de release (firmado con la clave de debug: la app no va a Play Store)
+# APK de release (firmado con keystore/listmaster.jks: la app no va a Play Store)
 ./gradlew assembleRelease
 
 # Copiar el APK a la raíz con el nombre que se publica

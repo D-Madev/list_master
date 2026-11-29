@@ -17,12 +17,24 @@ android {
         versionName = "2.2.0"
     }
 
-    // La app no va a Play Store: se instala desde el APK. Una release sin
-    // firmar no se puede instalar, así que se firma con la clave de debug.
+    // La app no va a Play Store: se instala desde el APK. La release se firma
+    // con una clave fija versionada en `keystore/listmaster.jks` para que el
+    // APK de la CI y el de esta PC tengan la misma firma y se puedan instalar
+    // uno encima del otro. Si cada build usara su propia clave de debug,
+    // Android rechazaría la actualización (INSTALL_FAILED_UPDATE_INCOMPATIBLE).
+    signingConfigs {
+        create("release") {
+            storeFile = rootProject.file("keystore/listmaster.jks")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
