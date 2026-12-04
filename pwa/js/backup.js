@@ -13,6 +13,7 @@ import {
   PROJECT_STATUSES,
   listDepth,
   projectDepth,
+  wouldCreateTaskCycle,
 } from './domain.js';
 
 export const BACKUP_VERSION = 1;
@@ -37,6 +38,7 @@ export function encodeBackup(data, exportedAt = new Date().toISOString()) {
         proyecto_padre: project.parentId ?? null,
         prioridad: project.priority ?? null,
         icono: project.icon ?? null,
+        ...(project.description ? { descripcion: project.description } : {}),
         creado: project.createdAt,
         actualizado: project.updatedAt,
       })),
@@ -53,6 +55,7 @@ export function encodeBackup(data, exportedAt = new Date().toISOString()) {
         if (task.description) item.descripcion = task.description;
         if (task.priority) item.prioridad = task.priority;
         if (task.location) item.ubicacion = task.location;
+        if (task.dependsOn) item.depende_de = task.dependsOn;
         item.creado = task.createdAt;
         item.actualizado = task.updatedAt;
         return item;
@@ -77,6 +80,15 @@ export function encodeBackup(data, exportedAt = new Date().toISOString()) {
           })),
       })),
   };
+  if (Array.isArray(data.trash) && data.trash.length) {
+    root.papelera = data.trash.map((entry) => ({
+      id: entry.id,
+      tipo: entry.kind,
+      titulo: entry.title,
+      eliminado: entry.deletedAt,
+      contenido: entry.payload,
+    }));
+  }
   return `${JSON.stringify(root, null, 2)}\n`;
 }
 
@@ -124,6 +136,16 @@ export function decodeBackup(rawText) {
   const tasks = requireArray(root, 'tareas').map((element, index) =>
     parseTask(element, index, ids, projectIds),
   );
+  const taskIds = new Set(tasks.map((task) => task.id));
+  tasks.forEach((task) => {
+    if (!task.dependsOn) return;
+    if (!taskIds.has(task.dependsOn)) {
+      throw new BackupError(`La tarea ${quote(task.title)} depende de una tarea que no existe.`);
+    }
+    if (wouldCreateTaskCycle(task.id, task.dependsOn, tasks)) {
+      throw new BackupError(`La tarea ${quote(task.title)} tiene una dependencia circular.`);
+    }
+  });
 
   const lists = requireArray(root, 'listas').map((element, index) =>
     parseList(element, index, ids, projectIds),
@@ -140,7 +162,30 @@ export function decodeBackup(rawText) {
     }
   });
 
-  return { projects, tasks, lists };
+  return { projects, tasks, lists, trash: parseTrash(root, ids) };
+}
+
+function parseTrash(root, ids) {
+  const raw = root.papelera;
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) {
+    throw new BackupError('El campo «papelera» tiene un tipo inválido.');
+  }
+  return raw.map((element, index) => {
+    const object = requireObject(element, `El elemento ${index + 1} de la papelera`);
+    const id = requireId(object, ids, `El elemento ${index + 1} de la papelera`);
+    const kind = optionalString(object, 'tipo');
+    if (!['task', 'project', 'list', 'item'].includes(kind)) {
+      throw new BackupError('La papelera tiene un tipo de elemento inválido.');
+    }
+    const title = (optionalString(object, 'titulo') ?? '').trim() || 'Sin título';
+    const deletedAt = requireInstant(object, 'eliminado', 'El elemento de la papelera');
+    const payload = object.contenido;
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      throw new BackupError('Un elemento de la papelera está dañado.');
+    }
+    return { id, kind, title, deletedAt, payload };
+  });
 }
 
 function parseProject(element, index, ids) {
@@ -159,6 +204,10 @@ function parseProject(element, index, ids) {
   if (icon !== null && icon.trim().length > MAX_ICON_LENGTH) {
     throw new BackupError(`El proyecto ${quote(title)} tiene un ícono demasiado largo.`);
   }
+  const description = (optionalString(object, 'descripcion') ?? '').trim();
+  if (description.length > MAX_DESCRIPTION_LENGTH) {
+    throw new BackupError(`El proyecto ${quote(title)} tiene una descripción demasiado larga.`);
+  }
   const createdAt = requireInstant(object, 'creado', `El proyecto ${quote(title)}`);
   const updatedAt = optionalInstant(object, 'actualizado', 'actualizado') ?? createdAt;
   const parentId = optionalString(object, 'proyecto_padre');
@@ -170,6 +219,7 @@ function parseProject(element, index, ids) {
     parentId,
     priority,
     icon: icon && icon.trim() ? icon.trim() : null,
+    description,
     createdAt,
     updatedAt,
   };
@@ -202,6 +252,8 @@ function parseTask(element, index, ids, projectIds) {
   if (location.length > MAX_LOCATION_LENGTH) {
     throw new BackupError(`La tarea ${quote(title)} tiene una ubicación demasiado larga.`);
   }
+  const dependsOn = optionalString(object, 'depende_de');
+  if (dependsOn !== null) validateUuid(dependsOn, `La tarea ${quote(title)}`);
   const createdAt = requireInstant(object, 'creado', `La tarea ${quote(title)}`);
   const updatedAt = optionalInstant(object, 'actualizado', 'actualizado') ?? createdAt;
   return {
@@ -213,6 +265,7 @@ function parseTask(element, index, ids, projectIds) {
     description,
     priority,
     location,
+    dependsOn,
     createdAt,
     updatedAt,
   };

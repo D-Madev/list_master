@@ -8,6 +8,9 @@ export const MAX_SUBLIST_DEPTH = 3;
 export const MAX_ICON_LENGTH = 32;
 export const MAX_DESCRIPTION_LENGTH = 2000;
 export const MAX_LOCATION_LENGTH = 200;
+export const TRASH_RETENTION_DAYS = 30;
+export const MAX_TRASH_ENTRIES = 100;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const PROJECT_STATUSES = [
   { value: 'Activo', label: 'Activo', tone: 'active', icon: 'status-active' },
@@ -66,6 +69,72 @@ export function compareProjects(a, b) {
   const created = compareText(a.createdAt, b.createdAt);
   if (created !== 0) return created;
   return compareText(a.id, b.id);
+}
+
+/**
+ * La tarea que bloquea a otra, si todavía no está hecha. Una dependencia
+ * eliminada no bloquea: la tarea vuelve a estar disponible.
+ */
+export function taskBlockedBy(task, tasks = []) {
+  if (!task || task.done || !task.dependsOn) return null;
+  const dependency = tasks.find((candidate) => candidate.id === task.dependsOn);
+  if (!dependency || dependency.done) return null;
+  return dependency;
+}
+
+export function taskIsBlocked(task, tasks = []) {
+  return taskBlockedBy(task, tasks) !== null;
+}
+
+/** Evita que dos tareas se dependan en círculo. */
+export function wouldCreateTaskCycle(taskId, dependencyId, tasks = []) {
+  if (!dependencyId) return false;
+  if (taskId && taskId === dependencyId) return true;
+  const index = new Map(tasks.map((task) => [task.id, task]));
+  let current = index.get(dependencyId) || null;
+  const visited = new Set();
+  while (current) {
+    if (current.id === taskId) return true;
+    if (visited.has(current.id)) return true;
+    visited.add(current.id);
+    current = current.dependsOn ? index.get(current.dependsOn) || null : null;
+  }
+  return false;
+}
+
+/** Campos de la tarea que dependen de otra tarea y quedaron huérfanos. */
+export function clearMissingTaskDependencies(tasks = []) {
+  const ids = new Set(tasks.map((task) => task.id));
+  tasks.forEach((task) => {
+    if (task.dependsOn && !ids.has(task.dependsOn)) task.dependsOn = null;
+  });
+  return tasks;
+}
+
+/** La papelera se ordena por lo más nuevo y descarta lo que ya venció. */
+export function pruneTrash(trash, now = Date.now()) {
+  const list = Array.isArray(trash) ? trash : [];
+  const cutoff = now - TRASH_RETENTION_DAYS * DAY_MS;
+  return list
+    .filter((entry) => {
+      if (!entry || typeof entry.deletedAt !== 'string') return false;
+      const deleted = Date.parse(entry.deletedAt);
+      return Number.isFinite(deleted) && deleted > cutoff;
+    })
+    .sort((a, b) => compareText(b.deletedAt, a.deletedAt))
+    .slice(0, MAX_TRASH_ENTRIES);
+}
+
+export function trashDaysLeft(entry, now = Date.now()) {
+  if (!entry || typeof entry.deletedAt !== 'string') return 0;
+  const deleted = Date.parse(entry.deletedAt);
+  if (!Number.isFinite(deleted)) return 0;
+  const expires = deleted + TRASH_RETENTION_DAYS * DAY_MS;
+  return Math.max(0, Math.ceil((expires - now) / DAY_MS));
+}
+
+export function trashIsExpired(entry, now = Date.now()) {
+  return trashDaysLeft(entry, now) <= 0;
 }
 
 export function compareLists(a, b) {

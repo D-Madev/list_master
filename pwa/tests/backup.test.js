@@ -249,3 +249,52 @@ test('decode aplica valores por defecto honestos', () => {
   assert.equal(decoded.lists[0].position, 0);
   assert.equal(decoded.lists[0].items[0].position, 0);
 });
+
+test('encode/decode conserva descripción, dependencias y papelera', () => {
+  const original = fixture();
+  original.projects[0] = { ...original.projects[0], description: 'Ordenar la casa' };
+  original.tasks[0] = { ...original.tasks[0], dependsOn: ids.taskChild };
+  const trashId = crypto.randomUUID();
+  const deletedTaskId = crypto.randomUUID();
+  original.trash = [
+    {
+      id: trashId,
+      kind: 'task',
+      title: 'Tarea vieja',
+      deletedAt: AT,
+      payload: {
+        task: {
+          id: deletedTaskId,
+          title: 'Tarea vieja',
+          done: false,
+          projectId: ids.root,
+          dueDate: null,
+          description: '',
+          location: '',
+          priority: null,
+          dependsOn: null,
+          createdAt: AT,
+          updatedAt: AT,
+        },
+      },
+    },
+  ];
+  const decoded = decodeBackup(encodeBackup(original));
+  const decodedRoot = decoded.projects.find((project) => project.id === ids.root);
+  assert.equal(decodedRoot.description, 'Ordenar la casa');
+  assert.equal(decoded.tasks.find((task) => task.id === ids.taskRoot).dependsOn, ids.taskChild);
+  assert.equal(decoded.trash.length, 1);
+  assert.equal(decoded.trash[0].kind, 'task');
+  assert.equal(decoded.trash[0].payload.task.id, deletedTaskId);
+});
+
+test('decode rechaza dependencias inexistentes o circulares', () => {
+  const missing = JSON.parse(encodeBackup(fixture()));
+  missing.tareas[0].depende_de = crypto.randomUUID();
+  assert.throws(() => decodeBackup(JSON.stringify(missing)), /depende de una tarea que no existe/);
+
+  const circular = JSON.parse(encodeBackup(fixture()));
+  circular.tareas[0].depende_de = ids.taskChild;
+  circular.tareas[1].depende_de = ids.taskRoot;
+  assert.throws(() => decodeBackup(JSON.stringify(circular)), /dependencia circular/);
+});

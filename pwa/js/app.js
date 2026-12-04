@@ -7,10 +7,13 @@ import {
   DomainError,
   MAX_ITEM_TITLE_LENGTH,
   MAX_SUBPROJECT_DEPTH,
+  MAX_TRASH_ENTRIES,
   PRIORITIES,
   PROJECT_STATUSES,
+  TRASH_RETENTION_DAYS,
   canHaveSublist,
   canHaveSubproject,
+  clearMissingTaskDependencies,
   flattenLists,
   flattenProjects,
   isClosed,
@@ -24,18 +27,32 @@ import {
   newId,
   priorityMeta,
   projectDepth,
+  pruneTrash,
   subtreeIds,
+  taskBlockedBy,
   validListParents,
   validProjectParents,
+  wouldCreateTaskCycle,
 } from './domain.js';
 import { decodeBackup, encodeBackup } from './backup.js';
 import { loadData, loadSettings, saveData, saveSettings } from './store.js';
 import { ICON_KEYS, escapeHtml, icon, projectIconMarkup } from './icons.js';
 import { attachLocationField } from './location.js';
+import { applyEmoji, emojiQueryAt, searchEmojis } from './emoji.js';
+import {
+  DEFAULT_SHORTCUTS,
+  assignShortcut,
+  comboFromEvent,
+  comboIsValid,
+  findShortcutAction,
+  formatCombo,
+  isMacPlatform,
+  normalizeShortcuts,
+} from './shortcuts.js';
 import { formatLongDate, needsNav, renderNav, renderScreen, renderSearchResults } from './views.js';
 import { buildSearchResults } from './search.js';
 
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '2.3.0';
 // Tachar tarda en verse y la fila se va suave: se re-renderiza al final.
 const COMPLETION_LEAVE_MS = 620;
 const COMPLETION_TOTAL_MS = 900;
@@ -47,9 +64,10 @@ const DEFAULT_SETTINGS = {
     statuses: [...DEFAULT_STATUSES],
     priorities: [...ALL_PRIORITIES],
   },
+  shortcuts: { ...DEFAULT_SHORTCUTS },
 };
 
-let data = { projects: [], tasks: [], lists: [] };
+let data = { projects: [], tasks: [], lists: [], trash: [] };
 let settings = cloneSettings(DEFAULT_SETTINGS);
 let route = parseRoute(location.hash);
 let ui = {
@@ -57,10 +75,15 @@ let ui = {
   expandedLists: new Set(),
   collapsedLists: new Set(),
   addingProjectId: null,
+  selectedTasks: new Set(),
+  captureShortcut: null,
 };
 let searchState = { query: '', open: false, activeIndex: -1, results: [] };
 // Un resultado de búsqueda puede pedir abrir una hoja después de navegar.
 let pendingSheet = null;
+let taskClipboard = null;
+let emojiState = { input: null, token: null, items: [], active: 0 };
+let emojiPopup = null;
 
 const sheets = [];
 let saveTimer = null;
@@ -91,6 +114,7 @@ async function boot() {
     }
   }
   data = await loadData();
+  data = normalizeData(data);
   settings = normalizeSettings(loadSettings(DEFAULT_SETTINGS));
   applyTheme();
   bindEvents();
@@ -108,7 +132,7 @@ async function boot() {
       if (sheets.length) return;
       if (active && active.matches('input, textarea, select')) return;
       try {
-        data = await globalThis.LM_REMOTE.load();
+        data = normalizeData(await globalThis.LM_REMOTE.load());
         render({ preserveScroll: true });
       } catch {
         // Se reintenta en el próximo sondeo.
@@ -126,13 +150,14 @@ function parseRoute(hash) {
   const [name, id] = path.split('/');
   if (name === 'project' && id) return { name: 'project', id: decodeURIComponent(id) };
   if (name === 'list' && id) return { name: 'list', id: decodeURIComponent(id) };
-  if (['pending', 'projects', 'lists', 'settings'].includes(name)) return { name };
+  if (['pending', 'projects', 'lists', 'settings', 'trash'].includes(name)) return { name };
   return { name: 'pending' };
 }
 
 function navigate(name, id = null) {
   closeAllSheets();
   clearSearch();
+  ui.selectedTasks.clear();
   const target = `#/${name}${id ? `/${encodeURIComponent(id)}` : ''}`;
   if (location.hash === target) {
     route = parseRoute(target);
@@ -147,6 +172,7 @@ function handleHashChange() {
   route = parseRoute(location.hash);
   closeAllSheets();
   clearSearch();
+  ui.selectedTasks.clear();
   render();
   flushPendingSheet();
 }
@@ -233,9 +259,104 @@ function openSearchResult(element) {
   }
 }
 
+// Emoji al escribir «:nombre»
+
+function hideEmojiSuggestions() {
+  if (emojiPopup) {
+    emojiPopup.remove();
+    emojiPopup = null;
+  }
+  emojiState = { input: null, token: null, items: [], active: 0 };
+}
+
+function updateEmojiSuggestions(input) {
+  if (!(input instanceof HTMLInputElement) && !(input instanceof HTMLTextAreaElement)) {
+    hideEmojiSuggestions();
+    return;
+  }
+  const token = emojiQueryAt(input.value, input.selectionStart ?? input.value.length);
+  if (!token) {
+    hideEmojiSuggestions();
+    return;
+  }
+  const items = searchEmojis(token.query, 7);
+  if (!items.length) {
+    hideEmojiSuggestions();
+    return;
+  }
+  const sameInput = emojiState.input === input;
+  emojiState = {
+    input,
+    token,
+    items,
+    active: sameInput ? Math.min(emojiState.active, items.length - 1) : 0,
+  };
+  renderEmojiPopup();
+}
+
+function renderEmojiPopup() {
+  const { input, items, active } = emojiState;
+  if (!input || !items.length) {
+    hideEmojiSuggestions();
+    return;
+  }
+  if (!emojiPopup) {
+    emojiPopup = document.createElement('div');
+    emojiPopup.className = 'emoji-popup';
+    emojiPopup.setAttribute('role', 'listbox');
+    emojiPopup.setAttribute('aria-label', 'Sugerencias de emoji');
+    document.body.appendChild(emojiPopup);
+  }
+  emojiPopup.innerHTML = items
+    .map(
+      (item, index) =>
+        `<button type="button" class="emoji-suggestion ${index === active ? 'is-active' : ''}" role="option" aria-selected="${index === active}" data-action="pick-emoji" data-index="${index}">
+          <span class="emoji-glyph" aria-hidden="true">${item.emoji}</span>
+          <span class="emoji-name">${escapeHtml(item.label)}</span>
+        </button>`,
+    )
+    .join('');
+  positionEmojiPopup();
+}
+
+function positionEmojiPopup() {
+  if (!emojiPopup || !emojiState.input) return;
+  const rect = emojiState.input.getBoundingClientRect();
+  const width = Math.max(180, Math.min(280, rect.width));
+  const height = emojiPopup.offsetHeight || 240;
+  const below = rect.bottom + 6;
+  const top = below + height > window.innerHeight - 8 ? Math.max(8, rect.top - height - 6) : below;
+  const left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 8);
+  emojiPopup.style.left = `${Math.round(left)}px`;
+  emojiPopup.style.top = `${Math.round(top)}px`;
+  emojiPopup.style.width = `${Math.round(width)}px`;
+}
+
+function moveEmojiSelection(step) {
+  if (!emojiState.items.length) return;
+  const count = emojiState.items.length;
+  emojiState.active = (emojiState.active + step + count) % count;
+  renderEmojiPopup();
+  const active = emojiPopup?.querySelector('.emoji-suggestion.is-active');
+  if (active) active.scrollIntoView({ block: 'nearest' });
+}
+
+function applyEmojiSuggestion(index = emojiState.active) {
+  const { input, token, items } = emojiState;
+  const item = items[index];
+  if (!input || !token || !item) return;
+  const result = applyEmoji(input.value, token, item.emoji);
+  hideEmojiSuggestions();
+  input.value = result.value;
+  input.setSelectionRange(result.caret, result.caret);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.focus();
+}
+
 // Render
 
 function render({ preserveScroll = false } = {}) {
+  hideEmojiSuggestions();
   const scroll = preserveScroll ? window.scrollY : 0;
   const searchHadFocus =
     document.activeElement instanceof HTMLElement &&
@@ -248,7 +369,7 @@ function render({ preserveScroll = false } = {}) {
     searchState.results = buildSearchResults(data, searchState.query);
     searchState.activeIndex = Math.min(searchState.activeIndex, searchState.results.length - 1);
   }
-  navRoot.innerHTML = renderNav(route, searchState);
+  navRoot.innerHTML = renderNav(route, searchState, settings.shortcuts);
   document.body.classList.toggle('has-nav', needsNav(route));
   document.body.dataset.route = route.name;
   document.title = routeTitle(route);
@@ -278,11 +399,13 @@ function routeTitle(current) {
     projects: 'Mis Proyectos',
     lists: 'Mis Listas',
     settings: 'Ajustes',
+    trash: 'Papelera',
   };
   return `${titles[current.name] || 'List Master'} · List Master`;
 }
 
 function renderOverlay({ focus = false } = {}) {
+  hideEmojiSuggestions();
   overlayRoot.innerHTML = sheets
     .map((sheet, index) => renderSheet(sheet, index))
     .join('');
@@ -348,6 +471,8 @@ function renderSheet(sheet, index) {
       return renderProjectPicker(sheet, index);
     case 'list-picker':
       return renderListPicker(sheet, index);
+    case 'task-picker':
+      return renderTaskDependencyPicker(sheet, index);
     case 'icon-picker':
       return renderIconPicker(sheet, index);
     case 'filters':
@@ -380,6 +505,7 @@ function renderTaskSheet(sheet, index) {
   const draft = sheet.draft;
   const task = sheet.taskId ? findTask(sheet.taskId) : null;
   const project = findProject(draft.projectId);
+  const dependency = draft.dependsOn ? findTask(draft.dependsOn) : null;
   const title = task ? 'Editar Tarea' : 'Nueva Tarea';
   const dateText = draft.dueDate ? formatLongDate(draft.dueDate) : 'Sin Fecha';
   const body = `
@@ -412,6 +538,15 @@ function renderTaskSheet(sheet, index) {
       </button>
       ${task ? '<p class="help">Podés moverla a otro proyecto sin recrearla.</p>' : ''}
     </div>
+    <div class="field">
+      <span class="field-label">Depende De <span class="optional">Opcional</span></span>
+      <button type="button" class="selector-row" data-action="open-task-dependency">
+        <span class="selector-icon">${icon('lock', 'small-icon')}</span>
+        <span class="selector-main"><span class="selector-value">${escapeHtml(dependency ? `«${dependency.title}»` : 'Sin Dependencia')}</span></span>
+        ${icon('chevron-right', 'chevron muted')}
+      </button>
+      <p class="help">La tarea queda bloqueada hasta que completes la elegida.</p>
+    </div>
     <div class="field" data-location-field>
       <span class="field-label">Ubicación <span class="optional">Opcional</span></span>
       <input class="input" name="location" data-location-input value="${escapeHtml(draft.location || '')}" maxlength="200" autocomplete="off" autocapitalize="sentences" placeholder="Casa, oficina, una dirección" aria-autocomplete="list">
@@ -435,6 +570,10 @@ function renderProjectSheet(sheet, index) {
     <label class="field">
       <span class="field-label">Título</span>
       <input class="input" name="title" data-autofocus value="${escapeHtml(draft.title)}" maxlength="120" autocomplete="off" autocapitalize="sentences" enterkeyhint="next" placeholder="Diseño Web">
+    </label>
+    <label class="field">
+      <span class="field-label">Objetivo <span class="optional">Opcional</span></span>
+      <textarea class="input textarea" name="description" maxlength="2000" rows="3" autocapitalize="sentences" placeholder="Para qué existe este proyecto">${escapeHtml(draft.description)}</textarea>
     </label>
     <div class="field">
       <span class="field-label">Ícono</span>
@@ -621,6 +760,36 @@ function renderListPicker(sheet, index) {
   });
 }
 
+function renderTaskDependencyPicker(sheet, index) {
+  const projectId = sheet.projectId || null;
+  const allowed = projectId ? subtreeIds(projectId, data.projects) : null;
+  const projectTitles = new Map(data.projects.map((project) => [project.id, project.title]));
+  const options = data.tasks
+    .filter((task) => task.id !== sheet.taskId)
+    .filter((task) => !allowed || allowed.has(task.projectId))
+    .sort((a, b) => {
+      const projectA = projectTitles.get(a.projectId) || '';
+      const projectB = projectTitles.get(b.projectId) || '';
+      if (projectA !== projectB) return projectA.localeCompare(projectB, 'es');
+      return a.title.localeCompare(b.title, 'es');
+    });
+  const rows = options
+    .map(
+      (task) => `<button type="button" class="picker-row" data-action="choose-task-dependency" data-id="${escapeHtml(task.id)}">
+        <span class="picker-icon">${task.done ? icon('status-done', 'small-icon') : icon('check-list', 'small-icon')}</span>
+        <span class="picker-main"><span class="picker-title">${escapeHtml(task.title)}</span><small>${escapeHtml(projectTitles.get(task.projectId) || 'Proyecto')}</small></span>
+        ${sheet.currentId === task.id ? icon('check', 'picker-check') : ''}
+      </button>`,
+    )
+    .join('');
+  const body = `<button type="button" class="picker-row" data-action="choose-task-dependency" data-id="">
+      <span class="picker-icon">${icon('lock', 'small-icon')}</span>
+      <span class="picker-title">Sin Dependencia</span>
+      ${sheet.currentId ? '' : icon('check', 'picker-check')}
+    </button>${rows || '<p class="empty-inline">No hay otras tareas en este proyecto.</p>'}`;
+  return sheetShell(index, { title: sheet.title || 'Depende De', body });
+}
+
 function renderIconPicker(sheet, index) {
   const body = `<div class="icon-grid large">
     ${ICON_KEYS.map(
@@ -787,7 +956,11 @@ function bindEvents() {
   document.addEventListener('input', onInput);
   document.addEventListener('keydown', onKeyDown);
   document.addEventListener('focusin', onFocusIn);
-  window.addEventListener('resize', positionSearchPanel);
+  window.addEventListener('resize', () => {
+    positionSearchPanel();
+    positionEmojiPopup();
+  });
+  window.addEventListener('scroll', positionEmojiPopup, true);
   window.addEventListener('hashchange', handleHashChange);
   window.addEventListener('pagehide', () => persist({ immediate: true }));
   document.addEventListener('pointerdown', onDragStart);
@@ -820,8 +993,13 @@ function onClick(event) {
 }
 
 function onDocumentClick(event) {
-  if (!searchState.open) return;
   const target = event.target;
+  if (emojiPopup) {
+    const insidePopup = target instanceof Element && target.closest('.emoji-popup');
+    const onActiveInput = target === emojiState.input;
+    if (!insidePopup && !onActiveInput) hideEmojiSuggestions();
+  }
+  if (!searchState.open) return;
   if (target instanceof Element && target.closest('.nav-search')) return;
   searchState.open = false;
   updateSearchUi();
@@ -857,6 +1035,7 @@ function onSubmit(event) {
         dueDate: null,
         description: '',
         priority: null,
+        dependsOn: null,
         createdAt: nowIso(),
         updatedAt: nowIso(),
       });
@@ -940,25 +1119,66 @@ function onInput(event) {
     return;
   }
   const sheet = sheets[sheets.length - 1];
-  if (!sheet || !sheet.draft) return;
-  if (!(target.name in sheet.draft)) return;
+  if (!sheet || !sheet.draft) {
+    hideEmojiSuggestions();
+    return;
+  }
+  if (!(target.name in sheet.draft)) {
+    hideEmojiSuggestions();
+    return;
+  }
   sheet.draft[target.name] = target.value;
+  if (['title', 'description'].includes(target.name)) updateEmojiSuggestions(target);
+}
+
+function isEditableTarget(target) {
+  return (
+    target instanceof HTMLElement &&
+    (target.matches('input, textarea, select') || target.isContentEditable)
+  );
 }
 
 function onKeyDown(event) {
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+  if (ui.captureShortcut) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      ui.captureShortcut = null;
+      render({ preserveScroll: true });
+      return;
+    }
+    const combo = comboFromEvent(event);
+    if (!combo || !comboIsValid(combo)) {
+      event.preventDefault();
+      return;
+    }
     event.preventDefault();
-    focusSearch();
+    const actionId = ui.captureShortcut;
+    settings.shortcuts = assignShortcut(settings.shortcuts, actionId, combo);
+    saveSettings(settings);
+    ui.captureShortcut = null;
+    render({ preserveScroll: true });
+    showToast(`Atajo guardado: ${formatCombo(combo, isMacPlatform() ? 'mac' : 'other')}.`);
     return;
   }
-  if (event.key === 'Escape' && searchState.open) {
-    event.preventDefault();
-    searchState.open = false;
-    updateSearchUi();
-    const input = navRoot.querySelector('#global-search');
-    if (input && document.activeElement === input) input.blur();
-    return;
+
+  if (emojiPopup) {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      moveEmojiSelection(event.key === 'ArrowDown' ? 1 : -1);
+      return;
+    }
+    if (event.key === 'Enter' || event.key === 'Tab') {
+      event.preventDefault();
+      applyEmojiSuggestion();
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      hideEmojiSuggestions();
+      return;
+    }
   }
+
   const target = event.target;
   if (target instanceof HTMLElement && target.id === 'global-search') {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -995,10 +1215,91 @@ function onKeyDown(event) {
       return;
     }
   }
-  if (event.key !== 'Escape') return;
-  if (sheets.length) {
-    event.preventDefault();
-    popSheet();
+
+  if (event.key === 'Escape') {
+    if (searchState.open) {
+      event.preventDefault();
+      searchState.open = false;
+      updateSearchUi();
+      const input = navRoot.querySelector('#global-search');
+      if (input && document.activeElement === input) input.blur();
+      return;
+    }
+    if (sheets.length) {
+      event.preventDefault();
+      popSheet();
+      return;
+    }
+    return;
+  }
+
+  if (event.repeat) return;
+  // Con una hoja abierta manda Escape; el resto de atajos espera a cerrarla.
+  if (sheets.length) return;
+  if (isEditableTarget(target)) return;
+  const action = findShortcutAction(settings.shortcuts, event);
+  if (!action) return;
+  event.preventDefault();
+  runShortcut(action);
+}
+
+function runShortcut(action) {
+  switch (action) {
+    case 'search':
+      focusSearch();
+      return;
+    case 'nav.pending':
+    case 'nav.projects':
+    case 'nav.lists':
+    case 'nav.settings':
+      navigate(action.slice('nav.'.length));
+      return;
+    case 'back':
+      goBack();
+      return;
+    case 'new.project':
+      openProjectSheet(null, null);
+      return;
+    case 'new.subproject':
+      openProjectSheet(null, route.name === 'project' ? route.id : null);
+      return;
+    case 'new.task':
+      openNewTask(route.name === 'project' ? route.id : null);
+      return;
+    case 'new.list':
+      openListSheet(null, null);
+      return;
+    case 'new.sublist':
+      openListSheet(null, route.name === 'list' ? route.id : null);
+      return;
+    case 'expand.all':
+      if (route.name === 'lists' || route.name === 'list') {
+        data.lists
+          .filter((list) => !list.parentId)
+          .forEach((list) => ui.expandedLists.add(list.id));
+      } else {
+        data.projects
+          .filter((project) => !project.parentId)
+          .forEach((project) => ui.expandedProjects.add(project.id));
+      }
+      render({ preserveScroll: true });
+      return;
+    case 'collapse.all':
+      if (route.name === 'lists' || route.name === 'list') ui.expandedLists.clear();
+      else ui.expandedProjects.clear();
+      render({ preserveScroll: true });
+      return;
+    case 'select.copy':
+      copySelectedTasks('copy');
+      return;
+    case 'select.cut':
+      copySelectedTasks('cut');
+      return;
+    case 'select.paste':
+      pasteTasks();
+      return;
+    default:
+      return;
   }
 }
 
@@ -1088,6 +1389,37 @@ function handleAction(action, element, event) {
     case 'project-menu':
       pushSheet({ type: 'project-menu', projectId: id });
       return;
+    case 'open-priority-picker':
+      openPriorityPicker(id);
+      return;
+    case 'open-status-picker':
+      openStatusPicker(id);
+      return;
+    case 'blocked-task': {
+      const blocked = findTask(id);
+      const dependency = taskBlockedBy(blocked, data.tasks);
+      showToast(
+        dependency
+          ? `Se habilita cuando completás «${dependency.title}».`
+          : 'Esa tarea está bloqueada.',
+      );
+      return;
+    }
+    case 'toggle-select-task': {
+      if (ui.selectedTasks.has(id)) ui.selectedTasks.delete(id);
+      else ui.selectedTasks.add(id);
+      render({ preserveScroll: true });
+      return;
+    }
+    case 'copy-selected':
+      copySelectedTasks('copy');
+      return;
+    case 'cut-selected':
+      copySelectedTasks('cut');
+      return;
+    case 'paste-tasks':
+      pasteTasks();
+      return;
     case 'mark-project-done':
       setProjectStatus(id, 'Terminado');
       return;
@@ -1129,6 +1461,29 @@ function handleAction(action, element, event) {
     case 'import-data':
       importInput.click();
       return;
+    case 'open-trash':
+      navigate('trash');
+      return;
+    case 'restore-trash-entry':
+      restoreTrashEntry(id);
+      return;
+    case 'delete-trash-entry':
+      requestDeleteTrashEntry(id);
+      return;
+    case 'empty-trash':
+      requestEmptyTrash();
+      return;
+    case 'edit-shortcut':
+      ui.captureShortcut = element.dataset.shortcut || null;
+      render({ preserveScroll: true });
+      return;
+    case 'reset-shortcuts':
+      settings.shortcuts = { ...DEFAULT_SHORTCUTS };
+      saveSettings(settings);
+      ui.captureShortcut = null;
+      render({ preserveScroll: true });
+      showToast('Atajos restaurados.');
+      return;
     case 'toast-action':
       if (toastAction) toastAction();
       hideToast();
@@ -1145,6 +1500,17 @@ function handleAction(action, element, event) {
         help: 'La tarea se mueve con su historial y deja de aparecer en el proyecto anterior.',
       });
       return;
+    case 'open-task-dependency': {
+      const sheet = sheets[sheets.length - 1];
+      pushSheet({
+        type: 'task-picker',
+        title: 'Depende De',
+        taskId: sheet?.taskId || null,
+        projectId: sheet?.draft?.projectId || null,
+        currentId: sheet?.draft?.dependsOn || null,
+      });
+      return;
+    }
     case 'open-project-parent': {
       const sheet = sheets[sheets.length - 1];
       pushSheet({
@@ -1213,16 +1579,16 @@ function handleAction(action, element, event) {
       openConfirm({
         title: 'Eliminar Tarea',
         message: task
-          ? `¿Eliminar «${task.title}»? Esto no se puede deshacer.`
-          : '¿Eliminar esta tarea? Esto no se puede deshacer.',
+          ? `¿Mover «${task.title}» a la papelera? Podés recuperarla durante ${TRASH_RETENTION_DAYS} días.`
+          : `¿Mover esta tarea a la papelera? Podés recuperarla durante ${TRASH_RETENTION_DAYS} días.`,
         confirmLabel: 'Eliminar',
         tone: 'danger',
         onConfirm: () => {
-          data.tasks = data.tasks.filter((candidate) => candidate.id !== taskId);
+          moveTaskToTrash(taskId);
           persist();
           closeAllSheets();
           render({ preserveScroll: true });
-          showToast('Tarea eliminada.');
+          showToast('Tarea movida a la papelera.');
         },
       });
       return;
@@ -1243,20 +1609,16 @@ function handleAction(action, element, event) {
       openConfirm({
         title: 'Eliminar Ítem',
         message: found
-          ? `¿Eliminar «${found.item.title}»? Esto no se puede deshacer.`
-          : '¿Eliminar este ítem?',
+          ? `¿Mover «${found.item.title}» a la papelera? Podés recuperarlo durante ${TRASH_RETENTION_DAYS} días.`
+          : '¿Mover este ítem a la papelera?',
         confirmLabel: 'Eliminar',
         tone: 'danger',
         onConfirm: () => {
-          const target = findItemById(sheet.itemId);
-          if (target) {
-            target.list.items = target.list.items.filter((item) => item.id !== sheet.itemId);
-            target.list.updatedAt = nowIso();
-          }
+          moveItemToTrash(sheet.itemId);
           persist();
           closeAllSheets();
           render({ preserveScroll: true });
-          showToast('Ítem eliminado.');
+          showToast('Ítem movido a la papelera.');
         },
       });
       return;
@@ -1324,6 +1686,12 @@ function handleAction(action, element, event) {
     case 'choose-list':
       chooseList(id);
       return;
+    case 'choose-task-dependency':
+      chooseTaskDependency(id);
+      return;
+    case 'pick-emoji':
+      applyEmojiSuggestion(Number(element.dataset.index) || 0);
+      return;
     case 'choose-icon':
       return;
     case 'toggle-filter-status':
@@ -1382,6 +1750,7 @@ function openTaskSheet(taskId, fallbackProjectId = null) {
       location: task?.location || '',
       dueDate: task?.dueDate || '',
       priority: task?.priority || null,
+      dependsOn: task?.dependsOn || null,
       projectId: task?.projectId || fallbackProjectId || data.projects[0]?.id || '',
     },
     error: null,
@@ -1406,6 +1775,7 @@ function openProjectSheet(projectId, parentId) {
       status: project?.status || 'Activo',
       priority: project?.priority || null,
       icon: project?.icon || null,
+      description: project?.description || '',
       parentId: project ? project.parentId || null : parentId || null,
     },
     error: null,
@@ -1483,8 +1853,15 @@ function saveTaskSheet(sheet) {
   const location = normalizeLocation(draft.location);
   const dueDate = draft.dueDate ? String(draft.dueDate) : null;
   const priority = draft.priority || null;
+  const dependsOn = draft.dependsOn || null;
   if (!draft.projectId || !findProject(draft.projectId)) {
     throw new DomainError('Elegí un proyecto para la tarea.');
+  }
+  if (dependsOn) {
+    if (!findTask(dependsOn)) throw new DomainError('La tarea de la que depende ya no existe.');
+    if (sheet.taskId && wouldCreateTaskCycle(sheet.taskId, dependsOn, data.tasks)) {
+      throw new DomainError('Una tarea no puede depender de sí misma ni crear un círculo.');
+    }
   }
   const timestamp = nowIso();
   if (sheet.taskId) {
@@ -1495,6 +1872,7 @@ function saveTaskSheet(sheet) {
     task.location = location;
     task.dueDate = dueDate;
     task.priority = priority;
+    task.dependsOn = dependsOn;
     task.projectId = draft.projectId;
     task.updatedAt = timestamp;
     persist();
@@ -1512,6 +1890,7 @@ function saveTaskSheet(sheet) {
     description,
     location,
     priority,
+    dependsOn,
     createdAt: timestamp,
     updatedAt: timestamp,
   });
@@ -1525,6 +1904,7 @@ function saveTaskSheet(sheet) {
 function saveProjectSheet(sheet) {
   const draft = sheet.draft;
   const title = normalizeTitle(draft.title);
+  const description = normalizeDescription(draft.description);
   const icon = normalizeIcon(draft.icon);
   if (!PROJECT_STATUSES.some((status) => status.value === draft.status)) {
     throw new DomainError('Elegí un estado válido.');
@@ -1558,6 +1938,7 @@ function saveProjectSheet(sheet) {
     project.status = draft.status;
     project.priority = priority;
     project.icon = icon;
+    project.description = description;
     project.parentId = parentId;
     project.updatedAt = timestamp;
     persist();
@@ -1574,6 +1955,7 @@ function saveProjectSheet(sheet) {
     parentId,
     priority,
     icon,
+    description,
     createdAt: timestamp,
     updatedAt: timestamp,
   });
@@ -1655,6 +2037,11 @@ function saveItemSheet(sheet) {
 function toggleTask(taskId) {
   const task = findTask(taskId);
   if (!task) return;
+  const blockedBy = taskBlockedBy(task, data.tasks);
+  if (blockedBy) {
+    showToast(`Se habilita cuando completás «${blockedBy.title}».`);
+    return;
+  }
   const done = !task.done;
   task.done = done;
   task.updatedAt = nowIso();
@@ -1778,6 +2165,19 @@ function chooseList(listId) {
   renderOverlay();
 }
 
+function chooseTaskDependency(taskId) {
+  const picker = sheets[sheets.length - 1];
+  if (!picker || picker.type !== 'task-picker') return;
+  if (taskId && findTask(taskId)?.id === picker.taskId) return;
+  sheets.pop();
+  const parent = sheets[sheets.length - 1];
+  if (parent && parent.type === 'task' && parent.draft) {
+    parent.draft.dependsOn = taskId || null;
+    parent.error = null;
+  }
+  renderOverlay();
+}
+
 function requestDeleteProject(projectId) {
   const project = findProject(projectId);
   if (!project) return;
@@ -1787,25 +2187,18 @@ function requestDeleteProject(projectId) {
   const parts = [];
   if (subprojects > 0) parts.push(`${subprojects} ${subprojects === 1 ? 'subproyecto' : 'subproyectos'}`);
   if (taskCount > 0) parts.push(`${taskCount} ${taskCount === 1 ? 'tarea' : 'tareas'}`);
-  const extra = parts.length ? ` También se van a borrar ${parts.join(' y ')}.` : '';
+  const extra = parts.length ? ` También se van a mover ${parts.join(' y ')}.` : '';
   openConfirm({
     title: 'Eliminar Proyecto',
-    message: `¿Borrar «${project.title}»?${extra} Las listas vinculadas quedan sueltas. Esto no se puede deshacer.`,
+    message: `¿Mover «${project.title}» a la papelera?${extra} Las listas vinculadas quedan sueltas. Podés recuperarlo durante ${TRASH_RETENTION_DAYS} días.`,
     confirmLabel: 'Eliminar',
     tone: 'danger',
     onConfirm: () => {
-      data.projects = data.projects.filter((candidate) => !ids.has(candidate.id));
-      data.tasks = data.tasks.filter((task) => !ids.has(task.projectId));
-      data.lists.forEach((list) => {
-        if (list.projectId && ids.has(list.projectId)) {
-          list.projectId = null;
-          list.updatedAt = nowIso();
-        }
-      });
+      moveProjectToTrash(projectId);
       persist();
       closeAllSheets();
       render({ preserveScroll: true });
-      showToast('Proyecto eliminado.');
+      showToast('Proyecto movido a la papelera.');
     },
   });
 }
@@ -1817,18 +2210,18 @@ function requestDeleteList(listId) {
   const itemCount = data.lists
     .filter((candidate) => ids.has(candidate.id))
     .reduce((sum, candidate) => sum + (candidate.items || []).length, 0);
-  const extra = itemCount ? ` Se van a borrar ${itemCount} ${itemCount === 1 ? 'ítem' : 'ítems'}.` : '';
+  const extra = itemCount ? ` Se van a mover ${itemCount} ${itemCount === 1 ? 'ítem' : 'ítems'}.` : '';
   openConfirm({
     title: 'Eliminar Lista',
-    message: `¿Borrar «${list.title}»?${extra} Esto no se puede deshacer.`,
+    message: `¿Mover «${list.title}» a la papelera?${extra} Podés recuperarla durante ${TRASH_RETENTION_DAYS} días.`,
     confirmLabel: 'Eliminar',
     tone: 'danger',
     onConfirm: () => {
-      data.lists = data.lists.filter((candidate) => !ids.has(candidate.id));
+      moveListToTrash(listId);
       persist();
       closeAllSheets();
       render({ preserveScroll: true });
-      showToast('Lista eliminada.');
+      showToast('Lista movida a la papelera.');
     },
   });
 }
@@ -1932,7 +2325,7 @@ async function onImportFile() {
     secondaryLabel: 'Exportar Primero',
     onSecondary: exportData,
     onConfirm: () => {
-      data = parsed;
+      data = normalizeData(parsed);
       persist({ immediate: true });
       ui.expandedProjects.clear();
       ui.expandedLists.clear();
@@ -1961,6 +2354,7 @@ function normalizeSettings(raw) {
   if (Array.isArray(filter.priorities)) {
     merged.filter.priorities = filter.priorities.filter((priority) => ALL_PRIORITIES.includes(priority));
   }
+  merged.shortcuts = normalizeShortcuts(raw.shortcuts);
   return merged;
 }
 
@@ -1973,6 +2367,7 @@ function cloneSettings(source) {
       statuses: [...source.filter.statuses],
       priorities: [...source.filter.priorities],
     },
+    shortcuts: { ...(source.shortcuts || DEFAULT_SHORTCUTS) },
   };
 }
 
@@ -2041,6 +2436,347 @@ function findItemById(itemId) {
   return null;
 }
 
+function cloneValue(value) {
+  if (value === undefined) return undefined;
+  return JSON.parse(JSON.stringify(value));
+}
+
+function allUsedIds() {
+  const used = new Set();
+  data.projects.forEach((project) => used.add(project.id));
+  data.tasks.forEach((task) => used.add(task.id));
+  data.lists.forEach((list) => {
+    used.add(list.id);
+    (list.items || []).forEach((item) => used.add(item.id));
+  });
+  return used;
+}
+
+function normalizeData(raw) {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  const normalized = {
+    projects: Array.isArray(source.projects) ? source.projects : [],
+    tasks: Array.isArray(source.tasks) ? source.tasks : [],
+    lists: Array.isArray(source.lists) ? source.lists : [],
+    trash: pruneTrash(source.trash),
+  };
+  clearMissingTaskDependencies(normalized.tasks);
+  return normalized;
+}
+
+// Papelera
+
+function pushTrash(kind, title, payload) {
+  const entry = {
+    id: newId(),
+    kind,
+    title: String(title || 'Sin título'),
+    deletedAt: nowIso(),
+    payload: cloneValue(payload),
+  };
+  data.trash = pruneTrash([entry, ...(Array.isArray(data.trash) ? data.trash : [])]);
+  return entry;
+}
+
+function moveTaskToTrash(taskId) {
+  const task = findTask(taskId);
+  if (!task) return;
+  pushTrash('task', task.title, { task: cloneValue(task) });
+  data.tasks = data.tasks.filter((candidate) => candidate.id !== taskId);
+  data.tasks.forEach((candidate) => {
+    if (candidate.dependsOn === taskId) candidate.dependsOn = null;
+  });
+  ui.selectedTasks.delete(taskId);
+}
+
+function moveProjectToTrash(projectId) {
+  const project = findProject(projectId);
+  if (!project) return;
+  const ids = subtreeIds(projectId, data.projects);
+  const projects = data.projects.filter((candidate) => ids.has(candidate.id));
+  const tasks = data.tasks.filter((task) => ids.has(task.projectId));
+  const linkedListIds = data.lists
+    .filter((list) => list.projectId && ids.has(list.projectId))
+    .map((list) => list.id);
+  pushTrash('project', project.title, {
+    rootId: project.id,
+    projects: cloneValue(projects),
+    tasks: cloneValue(tasks),
+    linkedListIds,
+  });
+  data.projects = data.projects.filter((candidate) => !ids.has(candidate.id));
+  data.tasks = data.tasks.filter((task) => !ids.has(task.projectId));
+  data.lists.forEach((list) => {
+    if (list.projectId && ids.has(list.projectId)) {
+      list.projectId = null;
+      list.updatedAt = nowIso();
+    }
+  });
+  clearMissingTaskDependencies(data.tasks);
+  tasks.forEach((task) => ui.selectedTasks.delete(task.id));
+}
+
+function moveListToTrash(listId) {
+  const list = findList(listId);
+  if (!list) return;
+  const ids = listSubtree(listId);
+  const lists = data.lists.filter((candidate) => ids.has(candidate.id));
+  pushTrash('list', list.title, { rootId: list.id, lists: cloneValue(lists) });
+  data.lists = data.lists.filter((candidate) => !ids.has(candidate.id));
+}
+
+function moveItemToTrash(itemId) {
+  const found = findItemById(itemId);
+  if (!found) return;
+  pushTrash('item', found.item.title, {
+    listId: found.list.id,
+    item: cloneValue(found.item),
+  });
+  found.list.items = (found.list.items || []).filter((item) => item.id !== itemId);
+  found.list.updatedAt = nowIso();
+}
+
+function restoreTrashEntry(entryId) {
+  const index = (data.trash || []).findIndex((entry) => entry.id === entryId);
+  if (index < 0) return;
+  const entry = data.trash[index];
+  try {
+    if (entry.kind === 'task') restoreTaskEntry(entry);
+    else if (entry.kind === 'project') restoreProjectEntry(entry);
+    else if (entry.kind === 'list') restoreListEntry(entry);
+    else if (entry.kind === 'item') restoreItemEntry(entry);
+    else throw new Error('Ese elemento no se puede restaurar.');
+    data.trash.splice(index, 1);
+    persist();
+    render({ preserveScroll: true });
+    showToast('Elemento restaurado.');
+  } catch (error) {
+    showToast(error.message || 'No pudimos restaurar ese elemento.');
+  }
+}
+
+function restoreTaskEntry(entry) {
+  const task = cloneValue(entry.payload?.task);
+  if (!task || typeof task !== 'object') throw new Error('La tarea guardada está dañada.');
+  if (!findProject(task.projectId)) {
+    throw new Error('El proyecto de esa tarea ya no existe. Restaurá el proyecto primero.');
+  }
+  const used = allUsedIds();
+  if (used.has(task.id)) task.id = newId();
+  task.dependsOn = task.dependsOn && findTask(task.dependsOn) ? task.dependsOn : null;
+  task.description = task.description || '';
+  task.location = task.location || '';
+  task.dueDate = task.dueDate || null;
+  task.priority = task.priority || null;
+  data.tasks.push(task);
+}
+
+function restoreProjectEntry(entry) {
+  const payload = entry.payload || {};
+  const projects = Array.isArray(payload.projects) ? payload.projects : [];
+  if (!projects.length) throw new Error('El proyecto guardado está dañado.');
+  const used = allUsedIds();
+  const projectMap = new Map();
+  const restoredProjects = projects.map((original) => {
+    const project = cloneValue(original);
+    if (!project || typeof project !== 'object') throw new Error('El proyecto guardado está dañado.');
+    if (!project.id || used.has(project.id)) project.id = newId();
+    used.add(project.id);
+    projectMap.set(original.id, project.id);
+    project.description = project.description || '';
+    return project;
+  });
+  restoredProjects.forEach((project, position) => {
+    const original = projects[position];
+    project.parentId = original.parentId
+      ? projectMap.get(original.parentId) || (findProject(original.parentId) ? original.parentId : null)
+      : null;
+  });
+
+  const taskMap = new Map();
+  const restoredTasks = (Array.isArray(payload.tasks) ? payload.tasks : []).map((original) => {
+    const task = cloneValue(original);
+    if (!task || typeof task !== 'object') throw new Error('Una tarea guardada está dañada.');
+    const mappedProject = projectMap.get(task.projectId);
+    const targetProjectId = mappedProject || (findProject(task.projectId) ? task.projectId : null);
+    if (!targetProjectId) return null;
+    if (!task.id || used.has(task.id)) task.id = newId();
+    used.add(task.id);
+    taskMap.set(original.id, task.id);
+    task.projectId = targetProjectId;
+    return task;
+  }).filter(Boolean);
+  restoredTasks.forEach((task) => {
+    task.dependsOn = task.dependsOn
+      ? taskMap.get(task.dependsOn) || (findTask(task.dependsOn) ? task.dependsOn : null)
+      : null;
+  });
+
+  data.projects.push(...restoredProjects);
+  data.tasks.push(...restoredTasks);
+  const rootId = projectMap.get(payload.rootId) || restoredProjects[0].id;
+  (Array.isArray(payload.linkedListIds) ? payload.linkedListIds : []).forEach((listId) => {
+    const list = findList(listId);
+    if (list) {
+      list.projectId = rootId;
+      list.updatedAt = nowIso();
+    }
+  });
+  clearMissingTaskDependencies(data.tasks);
+}
+
+function restoreListEntry(entry) {
+  const payload = entry.payload || {};
+  const lists = Array.isArray(payload.lists) ? payload.lists : [];
+  if (!lists.length) throw new Error('La lista guardada está dañada.');
+  const used = allUsedIds();
+  const listMap = new Map();
+  const restoredLists = lists.map((original) => {
+    const list = cloneValue(original);
+    if (!list || typeof list !== 'object') throw new Error('La lista guardada está dañada.');
+    if (!list.id || used.has(list.id)) list.id = newId();
+    used.add(list.id);
+    listMap.set(original.id, list.id);
+    if (!findProject(list.projectId)) list.projectId = null;
+    list.items = (Array.isArray(list.items) ? list.items : []).map((item) => {
+      const copy = cloneValue(item);
+      if (!copy.id || used.has(copy.id)) copy.id = newId();
+      used.add(copy.id);
+      return copy;
+    });
+    return list;
+  });
+  restoredLists.forEach((list, position) => {
+    const original = lists[position];
+    list.parentId = original.parentId
+      ? listMap.get(original.parentId) || (findList(original.parentId) ? original.parentId : null)
+      : null;
+  });
+  data.lists.push(...restoredLists);
+}
+
+function restoreItemEntry(entry) {
+  const list = findList(entry.payload?.listId);
+  const item = cloneValue(entry.payload?.item);
+  if (!list) throw new Error('La lista de ese ítem ya no existe.');
+  if (!item || typeof item !== 'object') throw new Error('El ítem guardado está dañado.');
+  const used = allUsedIds();
+  if (!item.id || used.has(item.id)) item.id = newId();
+  const items = list.items || (list.items = []);
+  item.position = items.reduce((max, candidate) => Math.max(max, candidate.position ?? -1), -1) + 1;
+  items.push(item);
+  list.updatedAt = nowIso();
+}
+
+function requestDeleteTrashEntry(entryId) {
+  const entry = data.trash.find((candidate) => candidate.id === entryId);
+  if (!entry) return;
+  openConfirm({
+    title: 'Eliminar Para Siempre',
+    message: `¿Borrar «${entry.title}» de la papelera? Esto no se puede deshacer.`,
+    confirmLabel: 'Eliminar',
+    tone: 'danger',
+    onConfirm: () => {
+      data.trash = data.trash.filter((candidate) => candidate.id !== entryId);
+      persist();
+      render({ preserveScroll: true });
+      showToast('Eliminado para siempre.');
+    },
+  });
+}
+
+function requestEmptyTrash() {
+  if (!data.trash.length) return;
+  openConfirm({
+    title: 'Vaciar Papelera',
+    message: '¿Borrar todo lo que está en la papelera? Esto no se puede deshacer.',
+    confirmLabel: 'Vaciar',
+    tone: 'danger',
+    onConfirm: () => {
+      data.trash = [];
+      persist();
+      render({ preserveScroll: true });
+      showToast('Papelera vaciada.');
+    },
+  });
+}
+
+// Cortar, copiar y pegar tareas seleccionadas
+
+function copySelectedTasks(mode) {
+  const selected = data.tasks.filter((task) => ui.selectedTasks.has(task.id));
+  if (!selected.length) {
+    showToast('Seleccioná alguna tarea con la casilla.');
+    return;
+  }
+  taskClipboard = {
+    mode,
+    sourceProjectId: selected[0].projectId,
+    tasks: cloneValue(selected),
+  };
+  if (mode === 'cut') {
+    const ids = new Set(selected.map((task) => task.id));
+    const affected = data.tasks
+      .filter((task) => task.dependsOn && ids.has(task.dependsOn))
+      .map((task) => ({ id: task.id, dependsOn: task.dependsOn }));
+    data.tasks = data.tasks.filter((task) => !ids.has(task.id));
+    data.tasks.forEach((task) => {
+      if (task.dependsOn && ids.has(task.dependsOn)) task.dependsOn = null;
+    });
+    ui.selectedTasks.clear();
+    persist();
+    render({ preserveScroll: true });
+    showToast(`${selected.length} ${selected.length === 1 ? 'tarea cortada' : 'tareas cortadas'}.`, {
+      actionLabel: 'Deshacer',
+      onAction: () => {
+        data.tasks.push(...cloneValue(selected));
+        affected.forEach((entry) => {
+          const task = findTask(entry.id);
+          if (task) task.dependsOn = entry.dependsOn;
+        });
+        persist();
+        render({ preserveScroll: true });
+        showToast('Tareas restauradas.');
+      },
+    });
+    return;
+  }
+  showToast(`${selected.length} ${selected.length === 1 ? 'tarea copiada' : 'tareas copiadas'}.`);
+}
+
+function pasteTasks() {
+  if (!taskClipboard || !taskClipboard.tasks.length) {
+    showToast('No hay tareas para pegar.');
+    return;
+  }
+  const targetProjectId =
+    route.name === 'project' && findProject(route.id)
+      ? route.id
+      : taskClipboard.sourceProjectId;
+  if (!findProject(targetProjectId)) {
+    showToast('Abrí un proyecto para pegar las tareas.');
+    return;
+  }
+  const idMap = new Map();
+  taskClipboard.tasks.forEach((task) => idMap.set(task.id, newId()));
+  const timestamp = nowIso();
+  const copies = taskClipboard.tasks.map((task) => ({
+    ...cloneValue(task),
+    id: idMap.get(task.id),
+    projectId: targetProjectId,
+    dependsOn: task.dependsOn && idMap.has(task.dependsOn) ? idMap.get(task.dependsOn) : null,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  }));
+  data.tasks.push(...copies);
+  ui.selectedTasks = new Set(copies.map((task) => task.id));
+  const wasCut = taskClipboard.mode === 'cut';
+  if (wasCut) taskClipboard = null;
+  persist();
+  render({ preserveScroll: true });
+  showToast(`${copies.length} ${copies.length === 1 ? 'tarea pegada' : 'tareas pegadas'}.`);
+}
+
 function currentDraft() {
   const sheet = sheets[sheets.length - 1];
   return sheet ? sheet.draft : null;
@@ -2088,9 +2824,29 @@ function cssEscape(value) {
 }
 
 function goBack() {
-  if (route.name === 'project') navigate('projects');
-  else if (route.name === 'list') navigate('lists');
-  else if (history.length > 1) history.back();
+  if (route.name === 'project') {
+    const project = findProject(route.id);
+    if (project && project.parentId && findProject(project.parentId)) {
+      navigate('project', project.parentId);
+    } else {
+      navigate('projects');
+    }
+    return;
+  }
+  if (route.name === 'list') {
+    const list = findList(route.id);
+    if (list && list.parentId && findList(list.parentId)) {
+      navigate('list', list.parentId);
+    } else {
+      navigate('lists');
+    }
+    return;
+  }
+  if (route.name === 'trash') {
+    navigate('settings');
+    return;
+  }
+  if (route.name !== 'pending' && history.length > 1) history.back();
   else navigate('pending');
 }
 
@@ -2139,6 +2895,40 @@ function onDragStart(event) {
   if (event.button !== undefined && event.button !== 0) return;
   const handle = event.target.closest('[data-drag-handle]');
   if (!handle) return;
+
+  // Arrastrar una tarea la mueve a otro proyecto o subproyecto.
+  const taskRow = handle.closest('.task-row[data-task-id]');
+  if (taskRow) {
+    event.preventDefault();
+    const rect = taskRow.getBoundingClientRect();
+    dragState = {
+      kind: 'task',
+      pointerId: event.pointerId,
+      row: taskRow,
+      taskId: taskRow.dataset.taskId,
+      sourceProjectId: taskRow.dataset.projectId || null,
+      startY: event.clientY,
+      lastY: event.clientY,
+      startX: event.clientX,
+      lastX: event.clientX,
+      offsetY: event.clientY - rect.top,
+      dropProjectId: null,
+      dropElement: null,
+    };
+    taskRow.classList.add('is-dragging');
+    taskRow.style.setProperty('--drag-y', '0px');
+    suppressClick = true;
+    if (handle.setPointerCapture) {
+      try {
+        handle.setPointerCapture(event.pointerId);
+      } catch {
+        // Sin captura igual funciona con los listeners del documento.
+      }
+    }
+    startDragAutoScroll();
+    return;
+  }
+
   const row = handle.closest('[data-reorder-id]');
   if (!row || !isDraggableRow(row)) return;
   const container = row.closest('[data-reorder-list], .sublist-children');
@@ -2153,6 +2943,7 @@ function onDragStart(event) {
   event.preventDefault();
   const rect = row.getBoundingClientRect();
   dragState = {
+    kind: 'reorder',
     pointerId: event.pointerId,
     row,
     container,
@@ -2162,6 +2953,8 @@ function onDragStart(event) {
     ownerId,
     startY: event.clientY,
     lastY: event.clientY,
+    startX: event.clientX,
+    lastX: event.clientX,
     offsetY: event.clientY - rect.top,
     target: index,
   };
@@ -2184,6 +2977,7 @@ function onDragMove(event) {
     if (event.pointerId !== dragState.pointerId) return;
     event.preventDefault();
     dragState.lastY = event.clientY;
+    dragState.lastX = event.clientX;
   }
   updateDragTarget();
 }
@@ -2193,6 +2987,10 @@ function updateDragTarget() {
   const y = dragState.lastY;
   const dy = y - dragState.startY;
   dragState.row.style.setProperty('--drag-y', `${dy}px`);
+  if (dragState.kind === 'task') {
+    updateTaskDropTarget();
+    return;
+  }
   const others = dragState.pendingRows.filter((row) => row !== dragState.row);
   let target = 0;
   others.forEach((row) => {
@@ -2200,6 +2998,38 @@ function updateDragTarget() {
     if (y > rect.top + rect.height / 2) target += 1;
   });
   dragState.target = Math.max(0, Math.min(others.length, target));
+}
+
+function updateTaskDropTarget() {
+  if (!dragState || dragState.kind !== 'task') return;
+  const x = dragState.lastX;
+  const y = dragState.lastY;
+  const stack =
+    typeof document.elementsFromPoint === 'function'
+      ? document.elementsFromPoint(x, y)
+      : [document.elementFromPoint(x, y)].filter(Boolean);
+  let element = null;
+  for (const candidate of stack) {
+    if (!(candidate instanceof Element)) continue;
+    if (dragState.row.contains(candidate)) continue;
+    const drop = candidate.closest('[data-drop-project]');
+    if (drop) {
+      element = drop;
+      break;
+    }
+  }
+  if (dragState.dropElement && dragState.dropElement !== element) {
+    dragState.dropElement.classList.remove('is-drop-target');
+  }
+  const projectId = element?.dataset.dropProject || null;
+  if (element && projectId && projectId !== dragState.sourceProjectId) {
+    dragState.dropElement = element;
+    dragState.dropProjectId = projectId;
+    element.classList.add('is-drop-target');
+  } else {
+    dragState.dropElement = null;
+    dragState.dropProjectId = null;
+  }
 }
 
 // Si el dedo se acerca al borde de la pantalla, la página se desplaza sola para
@@ -2242,9 +3072,16 @@ function onDragEnd(event) {
   stopDragAutoScroll();
   state.row.classList.remove('is-dragging');
   state.row.style.removeProperty('--drag-y');
+  if (state.dropElement) state.dropElement.classList.remove('is-drop-target');
   setTimeout(() => {
     suppressClick = false;
   }, 0);
+  if (state.kind === 'task') {
+    if (state.dropProjectId && state.dropProjectId !== state.sourceProjectId) {
+      moveTaskToProject(state.taskId, state.dropProjectId);
+    }
+    return;
+  }
   reorderListRows(state.ownerId, state.row.dataset.reorderId, state.target);
 }
 
@@ -2253,10 +3090,41 @@ function onDragCancel() {
   stopDragAutoScroll();
   dragState.row.classList.remove('is-dragging');
   dragState.row.style.removeProperty('--drag-y');
+  if (dragState.dropElement) dragState.dropElement.classList.remove('is-drop-target');
   dragState = null;
   setTimeout(() => {
     suppressClick = false;
   }, 0);
+}
+
+function moveTaskToProject(taskId, projectId) {
+  const task = findTask(taskId);
+  const project = findProject(projectId);
+  if (!task || !project) return;
+  const previousProjectId = task.projectId;
+  if (previousProjectId === projectId) return;
+  task.projectId = projectId;
+  task.updatedAt = nowIso();
+  // La tarea movida tiene que quedar visible en la tarjeta del proyecto destino.
+  let node = project;
+  while (node) {
+    ui.expandedProjects.add(node.id);
+    node = node.parentId ? findProject(node.parentId) : null;
+  }
+  persist();
+  render({ preserveScroll: true });
+  showToast(`Tarea movida a «${project.title}».`, {
+    actionLabel: 'Deshacer',
+    onAction: () => {
+      const moved = findTask(taskId);
+      if (!moved) return;
+      moved.projectId = previousProjectId;
+      moved.updatedAt = nowIso();
+      persist();
+      render({ preserveScroll: true });
+      showToast('Tarea devuelta.');
+    },
+  });
 }
 
 function directReorderRows(container) {

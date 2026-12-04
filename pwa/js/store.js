@@ -42,7 +42,7 @@ async function withStore(mode, action) {
   });
 }
 
-export const EMPTY_DATA = { projects: [], tasks: [], lists: [] };
+export const EMPTY_DATA = { projects: [], tasks: [], lists: [], trash: [] };
 
 export async function loadData() {
   // En sesión web los datos viven en el celular, no acá.
@@ -79,6 +79,7 @@ export async function saveData(data) {
     projects: data.projects,
     tasks: data.tasks,
     lists: data.lists,
+    trash: data.trash || [],
   };
   try {
     await withStore('readwrite', (store) => store.put(value, DATA_KEY));
@@ -118,5 +119,6 @@ function normalizeStored(value) {
     projects: Array.isArray(value.projects) ? value.projects : [],
     tasks: Array.isArray(value.tasks) ? value.tasks : [],
     lists: Array.isArray(value.lists) ? value.lists : [],
+    trash: Array.isArray(value.trash) ? value.trash : [],
   };
 }

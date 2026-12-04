@@ -234,6 +234,18 @@ body.has-nav .screen {
   font-weight: 600;
 }
 
+/* Las migas son solo para escritorio: en móvil manda el botón de volver. */
+.breadcrumb.desktop-breadcrumb {
+  display: none;
+}
+
+.breadcrumb-current {
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .breadcrumb-link {
   border-radius: 4px;
   color: inherit;
@@ -602,6 +614,50 @@ body.has-nav .fab {
   overflow-wrap: anywhere;
 }
 
+.collapse-toggle {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+}
+
+.project-objective,
+.project-description {
+  margin: 10px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.project-objective.clamp-two {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.project-description {
+  margin: 0;
+  padding: 0;
+}
+
+.objective-card {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--outline);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.objective-label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
 .progress-pill {
   display: flex;
   flex-direction: column;
@@ -855,15 +911,18 @@ body.has-nav .fab {
   z-index: 1;
 }
 
-/* El codo une la vertical con el check de la tarea. */
+/* El codo une la vertical con el check de la tarea, con una curva suave. */
 .tree-task::after {
   content: '';
   position: absolute;
-  top: 50%;
+  top: calc(50% - 8px);
   left: 0;
   width: 16px;
-  height: 1px;
-  background: var(--outline);
+  height: 8px;
+  border-left: 1px solid var(--outline);
+  border-bottom: 1px solid var(--outline);
+  border-bottom-left-radius: 8px;
+  background: transparent;
   pointer-events: none;
 }
 
@@ -873,11 +932,14 @@ body.has-nav .fab {
 
 .tree-branch {
   position: absolute;
-  top: 50%;
+  top: calc(50% - 8px);
   left: 0;
   width: 10px;
-  height: 1px;
-  background: var(--outline);
+  height: 8px;
+  border-left: 1px solid var(--outline);
+  border-bottom: 1px solid var(--outline);
+  border-bottom-left-radius: 8px;
+  background: transparent;
   pointer-events: none;
 }
 
@@ -988,6 +1050,66 @@ body.has-nav .fab {
   opacity: 0;
   overflow: hidden;
   pointer-events: none;
+}
+
+/* Selección múltiple de escritorio: la casilla aparece solo con mouse. */
+.select-box {
+  display: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  margin: 7px 2px 0 2px;
+  border: 1.5px solid var(--outline);
+  border-radius: 7px;
+  color: var(--on-accent);
+  background: var(--surface);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.select-box.is-selected {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.select-mark {
+  width: 14px;
+  height: 14px;
+}
+
+.task-row.is-selected {
+  background: var(--highlight-soft);
+  border-radius: 10px;
+}
+
+.task-row .task-drag-handle {
+  display: none;
+}
+
+/* Dependencias: el check se reemplaza por un candado y la fila se apaga. */
+.task-check.is-blocked {
+  cursor: default;
+}
+
+.task-check.is-blocked::before {
+  border-style: dashed;
+  border-color: var(--text-tertiary);
+  box-shadow: none;
+  background: transparent;
+}
+
+.task-check.is-blocked .lock-mark {
+  width: 16px;
+  height: 16px;
+  color: var(--text-tertiary);
+}
+
+.task-row.is-blocked .task-title {
+  color: var(--text-tertiary);
+}
+
+.task-row.is-blocked .task-meta {
+  opacity: 0.65;
 }
 
 .item-title .strike-overlay {
@@ -1290,17 +1412,37 @@ body.has-nav .fab {
 }
 
 .sublist-block {
+  position: relative;
   display: flex;
   flex-direction: column;
 }
 
 .sublist-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 4px;
   min-height: 46px;
   border-radius: 10px;
   transition: transform 120ms ease-out;
+}
+
+/* La guía baja desde el centro del botón V hasta la fila de hijos. Así no
+   queda un hueco cuando el título de la lista ocupa dos líneas. */
+.sublist-block > .sublist-row::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  bottom: 0;
+  left: 19px;
+  width: 1px;
+  background: var(--outline);
+  pointer-events: none;
+}
+
+/* Sin hijos no hay guía que bajar: evita un tramo suelto bajo el chevron. */
+.sublist-block.is-collapsed > .sublist-row::after {
+  content: none;
 }
 
 .sublist-row.is-dragging {
@@ -1361,16 +1503,9 @@ body.has-nav .fab {
 }
 
 /* La guía de cada rama se dibuja en la fila hija para que no se corte
-   entre filas; el tallo sube hasta el centro de la lista padre. */
+   entre filas; el tallo sale del centro del botón V de la lista padre. */
 .sublist-children::before {
-  content: '';
-  position: absolute;
-  bottom: 100%;
-  left: -9px;
-  width: 1px;
-  height: 23px;
-  background: var(--outline);
-  pointer-events: none;
+  content: none;
 }
 
 .sublist-children > * {
@@ -1382,7 +1517,7 @@ body.has-nav .fab {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: -9px;
+  left: -7px;
   width: 1px;
   background: var(--outline);
   pointer-events: none;
@@ -1391,11 +1526,14 @@ body.has-nav .fab {
 .sublist-children > *::after {
   content: '';
   position: absolute;
-  top: 50%;
-  left: -9px;
-  width: 10px;
-  height: 1px;
-  background: var(--outline);
+  top: calc(50% - 8px);
+  left: -7px;
+  width: 8px;
+  height: 8px;
+  border-left: 1px solid var(--outline);
+  border-bottom: 1px solid var(--outline);
+  border-bottom-left-radius: 8px;
+  background: transparent;
   pointer-events: none;
 }
 
@@ -1407,7 +1545,7 @@ body.has-nav .fab {
 
 /* Las listas hijas tienen su propia fila arriba del subárbol. */
 .sublist-children > .sublist-block::after {
-  top: 23px;
+  top: 15px;
 }
 
 .sublist-children > .sublist-block:last-child::before {
@@ -1445,6 +1583,19 @@ body.has-nav .fab {
   border-radius: 12px;
   box-shadow: var(--shadow-high);
   opacity: 0.97;
+}
+
+/* Destino de una tarea mientras se arrastra. */
+.is-drop-target {
+  outline: 2px dashed var(--highlight);
+  outline-offset: -3px;
+  background: var(--highlight-soft);
+  border-radius: 12px;
+}
+
+.tree.is-drop-target,
+.subproject-children.is-drop-target {
+  border-radius: 12px;
 }
 
 .bottom-add {
@@ -1543,6 +1694,146 @@ body.has-nav .fab {
   color: var(--text-tertiary);
   font-size: 12px;
   line-height: 1.4;
+}
+
+/* Atajos y papelera */
+
+.shortcuts-card {
+  padding: 6px 0;
+}
+
+.shortcut-group {
+  margin: 10px 14px 4px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.shortcut-group:first-child {
+  margin-top: 4px;
+}
+
+.shortcut-row {
+  gap: 10px;
+}
+
+.shortcut-key {
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border: 1px solid var(--outline);
+  border-bottom-width: 2px;
+  border-radius: 7px;
+  background: var(--surface-alt);
+  color: var(--text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.settings-row.is-capturing {
+  background: var(--highlight-soft);
+  outline: 2px solid var(--highlight);
+  outline-offset: -2px;
+}
+
+.shortcut-capture {
+  color: var(--highlight);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.trash-stack {
+  margin-top: 12px;
+}
+
+.trash-card {
+  padding: 10px 12px;
+}
+
+.trash-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.trash-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.trash-main strong {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.trash-main small {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.trash-help {
+  margin-bottom: 4px;
+}
+
+@media (max-width: 520px) {
+  .trash-row {
+    flex-wrap: wrap;
+  }
+
+  .trash-row .text-button {
+    margin-left: 40px;
+  }
+}
+
+/* Autocompletado de emoji */
+
+.emoji-popup {
+  position: fixed;
+  z-index: 1200;
+  max-height: 248px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--outline);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-high);
+}
+
+.emoji-suggestion {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  text-align: left;
+}
+
+.emoji-suggestion.is-active,
+.emoji-suggestion:hover {
+  background: var(--surface-alt);
+}
+
+.emoji-glyph {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.emoji-name {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .privacy-card {
@@ -2578,6 +2869,14 @@ body.sheet-open #toast-root {
   }
 }
 
+@media (min-width: 900px) {
+  .breadcrumb.desktop-breadcrumb {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+}
+
 @media (min-width: 1024px) {
   .detail-layout {
     display: grid;
@@ -2664,6 +2963,14 @@ body.sheet-open #toast-root {
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .select-box {
+    display: grid;
+  }
+
+  .task-row .task-drag-handle {
+    display: grid;
+  }
+
   .nav-item:hover {
     background: var(--surface-alt);
   }

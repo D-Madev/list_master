@@ -1,7 +1,7 @@
 // Service worker mínimo: guarda el shell para que la app abra sin conexión.
 // No hay caché de datos: las tareas viven en IndexedDB, no acá.
 
-const CACHE_VERSION = '2.2.0-r2';
+const CACHE_VERSION = '2.3.0-r1';
 const CACHE = `list-master-shell-${CACHE_VERSION}`;
 const ASSETS = [
   './',
@@ -17,9 +17,11 @@ const ASSETS = [
   './js/app.js',
   './js/backup.js',
   './js/domain.js',
+  './js/emoji.js',
   './js/icons.js',
   './js/location.js',
   './js/search.js',
+  './js/shortcuts.js',
   './js/store.js',
   './js/views.js',
 ];

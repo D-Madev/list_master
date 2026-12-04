@@ -2,6 +2,8 @@
 // app.js escucha los eventos en un solo lugar.
 
 import {
+  MAX_TRASH_ENTRIES,
+  TRASH_RETENTION_DAYS,
   canHaveSubproject,
   childListsOf,
   childrenOf,
@@ -20,9 +22,12 @@ import {
   sortedItems,
   statusMeta,
   subtreeIds,
+  taskBlockedBy,
+  trashDaysLeft,
 } from './domain.js';
 import { escapeHtml, icon, projectIconMarkup } from './icons.js';
 import { highlightHtml } from './search.js';
+import { SHORTCUT_ACTIONS, formatCombo, isMacPlatform } from './shortcuts.js';
 
 export function renderScreen(ctx) {
   switch (ctx.route.name) {
@@ -38,12 +43,14 @@ export function renderScreen(ctx) {
       return renderListDetail(ctx);
     case 'settings':
       return renderSettings(ctx);
+    case 'trash':
+      return renderTrash(ctx);
     default:
       return renderPending(ctx);
   }
 }
 
-export function renderNav(route, search = null) {
+export function renderNav(route, search = null, shortcuts = null) {
   const tabs = [
     { key: 'pending', label: 'Pendientes', icon: 'check-list' },
     { key: 'projects', label: 'Proyectos', icon: 'folder' },
@@ -51,13 +58,19 @@ export function renderNav(route, search = null) {
     { key: 'settings', label: 'Ajustes', icon: 'tune' },
   ];
   const active =
-    route.name === 'project' ? 'projects' : route.name === 'list' ? 'lists' : route.name;
+    route.name === 'project'
+      ? 'projects'
+      : route.name === 'list'
+        ? 'lists'
+        : route.name === 'trash'
+          ? 'settings'
+          : route.name;
   return `<nav class="bottom-nav" aria-label="Navegación principal">
     <span class="nav-brand">
       <span class="nav-brand-mark" aria-hidden="true">${icon('check-list', 'brand-icon')}</span>
       <span class="nav-brand-text"><strong>List Master</strong><small>Tus cosas, en orden.</small></span>
     </span>
-    ${search ? renderSearchBox(search) : ''}
+    ${search ? renderSearchBox(search, shortcuts) : ''}
     ${tabs
       .map(
         (tab) => `<button class="nav-item ${active === tab.key ? 'is-active' : ''}" data-action="tab" data-tab="${tab.key}" aria-current="${active === tab.key ? 'page' : 'false'}">${icon(tab.icon, 'nav-icon')}<span>${tab.label}</span></button>`,
@@ -66,7 +79,8 @@ export function renderNav(route, search = null) {
   </nav>`;
 }
 
-function renderSearchBox(search) {
+function renderSearchBox(search, shortcuts) {
+  const hint = formatCombo(shortcuts?.search, isMacPlatform() ? 'mac' : 'other');
   return `<div class="nav-search" role="search" data-search-root>
     <div class="nav-search-field">
       ${icon('search', 'nav-search-icon')}
@@ -84,7 +98,7 @@ function renderSearchBox(search) {
         aria-expanded="${search.open && search.query.trim() ? 'true' : 'false'}"
         value="${escapeHtml(search.query)}"
       />
-      <kbd class="nav-search-kbd" aria-hidden="true">Ctrl K</kbd>
+      ${hint === 'Sin atajo' ? '' : `<kbd class="nav-search-kbd" aria-hidden="true">${escapeHtml(hint)}</kbd>`}
     </div>
     ${renderSearchResults(search)}
   </div>`;
@@ -167,9 +181,11 @@ function renderPendingBlock(block, ctx) {
         const indent = `style="--indent:${group.depth * 16}px"`;
         const project = group.project;
         const adding = ctx.ui.addingProjectId === project.id;
-        const taskRows = group.tasks.map((task) => taskRow(task, ctx, { project })).join('');
+        const taskRows = group.tasks
+          .map((task) => taskRow(task, ctx, { project, selectable: true, draggable: true }))
+          .join('');
         return `<div class="pending-group" ${indent}>
-          <button class="group-header" data-action="open-project" data-id="${escapeHtml(project.id)}">
+          <button class="group-header" data-action="open-project" data-id="${escapeHtml(project.id)}" data-drop-project="${escapeHtml(project.id)}">
             <span class="group-icon">${projectIconMarkup(project)}</span>
             <span class="group-title">${escapeHtml(project.title)}</span>
             <span class="group-count">${group.tasks.length || ''}</span>
@@ -248,7 +264,7 @@ function renderProjectCard(project, ctx) {
   const expanded = ui.expandedProjects.has(project.id);
 
   if (!expanded) {
-    return `<button class="compact-row" data-action="toggle-expand-project" data-id="${escapeHtml(project.id)}">
+    return `<button class="compact-row" data-action="toggle-expand-project" data-id="${escapeHtml(project.id)}" data-drop-project="${escapeHtml(project.id)}">
       <span class="icon-tile ${project.parentId ? 'sub' : ''}">${projectIconMarkup(project)}</span>
       <span class="compact-main">
         <span class="compact-title-row">
@@ -265,18 +281,20 @@ function renderProjectCard(project, ctx) {
   const pending = Math.max(0, progress.total - done);
   const doneToggle = doneToggleHtml(done, settings.showDoneTasks, hasTasks(progress));
 
-  return `<article class="card project-card">
+  return `<article class="card project-card" data-drop-project="${escapeHtml(project.id)}">
     <div class="card-head">
       <button class="card-open" data-action="open-project" data-id="${escapeHtml(project.id)}">
         <span class="icon-tile ${project.parentId ? 'sub' : ''}">${projectIconMarkup(project)}</span>
         <span class="card-title">${escapeHtml(project.title)}</span>
       </button>
+      <button class="icon-button collapse-toggle" data-action="collapse-project" data-id="${escapeHtml(project.id)}" aria-label="Colapsar ${escapeHtml(project.title)}">${icon('chevron-up')}</button>
       <button class="icon-button" data-action="project-menu" data-id="${escapeHtml(project.id)}" aria-label="Más Opciones De ${escapeHtml(project.title)}">${icon('more')}</button>
     </div>
     ${progressPill(progress)}
+    ${project.description ? `<p class="project-objective clamp-two">${escapeHtml(project.description)}</p>` : ''}
     <div class="properties">
-      <button class="property-row" data-action="project-menu" data-id="${escapeHtml(project.id)}">${icon('flag', 'property-icon')}<span>Prioridad</span>${priorityChip(project.priority)}</button>
-      <button class="property-row" data-action="project-menu" data-id="${escapeHtml(project.id)}">${icon(statusMeta(project.status).icon, 'property-icon')}<span>Estado</span>${statusChip(project.status)}</button>
+      <button class="property-row" data-action="open-priority-picker" data-id="${escapeHtml(project.id)}">${icon('flag', 'property-icon')}<span>Prioridad</span>${priorityChip(project.priority)}</button>
+      <button class="property-row" data-action="open-status-picker" data-id="${escapeHtml(project.id)}">${icon(statusMeta(project.status).icon, 'property-icon')}<span>Estado</span>${statusChip(project.status)}</button>
     </div>
     ${
       project.status === 'Terminado' && pending > 0
@@ -291,14 +309,13 @@ function renderProjectCard(project, ctx) {
     ${doneToggle}
     ${
       rows
-        ? `<div class="tree">${rows}</div>`
+        ? `<div class="tree" data-project-id="${escapeHtml(project.id)}" data-drop-project="${escapeHtml(project.id)}">${rows}</div>`
         : hasTasks(progress)
           ? `<p class="empty-inline">Ninguna tarea coincide con el filtro</p>`
           : ''
     }
     <div class="card-foot">
       <button class="text-button" data-action="open-project" data-id="${escapeHtml(project.id)}">Abrir Proyecto</button>
-      <button class="text-button" data-action="collapse-project" data-id="${escapeHtml(project.id)}">Colapsar</button>
     </div>
   </article>`;
 }
@@ -331,14 +348,22 @@ function renderProjectDetail(ctx) {
        <span class="detail-title">${escapeHtml(project.title)}</span>
        <button class="icon-button" data-action="project-menu" data-id="${escapeHtml(project.id)}" aria-label="Más Opciones De ${escapeHtml(project.title)}">${icon('more')}</button>`,
     )}
-    ${ancestors.length ? breadcrumbHtml(ancestors, 'open-project') : ''}
+    ${breadcrumbHtml({
+      rootLabel: 'Proyectos',
+      rootAction: 'tab',
+      rootTarget: 'projects',
+      ancestors,
+      current: project.title,
+      action: 'open-project',
+    })}
     <div class="detail-layout">
       <aside class="detail-aside">
         ${hasTasks(progress) ? progressPill(progress) : ''}
         <div class="properties card">
-          <button class="property-row" data-action="project-menu" data-id="${escapeHtml(project.id)}">${icon('flag', 'property-icon')}<span>Prioridad</span>${priorityChip(project.priority)}</button>
-          <button class="property-row" data-action="project-menu" data-id="${escapeHtml(project.id)}">${icon(statusMeta(project.status).icon, 'property-icon')}<span>Estado</span>${statusChip(project.status)}</button>
+          <button class="property-row" data-action="open-priority-picker" data-id="${escapeHtml(project.id)}">${icon('flag', 'property-icon')}<span>Prioridad</span>${priorityChip(project.priority)}</button>
+          <button class="property-row" data-action="open-status-picker" data-id="${escapeHtml(project.id)}">${icon(statusMeta(project.status).icon, 'property-icon')}<span>Estado</span>${statusChip(project.status)}</button>
         </div>
+        ${project.description ? `<div class="objective-card"><span class="objective-label">Objetivo</span><p class="project-description">${escapeHtml(project.description)}</p></div>` : ''}
         ${
           project.status === 'Terminado' && pending > 0
             ? `<p class="notice warning">Te quedan ${pending} tareas sin hacer.</p>`
@@ -354,7 +379,7 @@ function renderProjectDetail(ctx) {
       <div class="detail-main">
         ${
           rows
-            ? `<div class="tree detail-tree">${rows}</div>`
+            ? `<div class="tree detail-tree" data-project-id="${escapeHtml(project.id)}" data-drop-project="${escapeHtml(project.id)}">${rows}</div>`
             : `<div class="empty-state small">${icon('check-list', 'empty-icon')}<h2>Este proyecto no tiene tareas.</h2><p>Agregá la primera para empezar a medir el progreso.</p></div>`
         }
       </div>
@@ -433,6 +458,7 @@ function renderListCard(list, ctx) {
         <span class="icon-tile sub">${icon('list')}</span>
         <span class="card-title">${escapeHtml(list.title)}</span>
       </button>
+      <button class="icon-button collapse-toggle" data-action="collapse-list" data-id="${escapeHtml(list.id)}" aria-label="Colapsar ${escapeHtml(list.title)}">${icon('chevron-up')}</button>
       <button class="icon-button" data-action="list-menu" data-id="${escapeHtml(list.id)}" aria-label="Más Opciones De ${escapeHtml(list.title)}">${icon('more')}</button>
     </div>
     ${listProgressBar(progress)}
@@ -441,7 +467,6 @@ function renderListCard(list, ctx) {
     ${remaining > 0 ? `<button class="text-button" data-action="open-list" data-id="${escapeHtml(list.id)}">+${remaining} Más</button>` : ''}
     <div class="card-foot">
       <button class="text-button" data-action="open-list" data-id="${escapeHtml(list.id)}">Ver Detalle</button>
-      <button class="text-button" data-action="collapse-list" data-id="${escapeHtml(list.id)}">Colapsar</button>
     </div>
   </article>`;
 }
@@ -467,7 +492,14 @@ function renderListDetail(ctx) {
        <span class="detail-title">${escapeHtml(list.title)}</span>
        <button class="icon-button" data-action="list-menu" data-id="${escapeHtml(list.id)}" aria-label="Más Opciones De ${escapeHtml(list.title)}">${icon('more')}</button>`,
     )}
-    ${ancestors.length ? breadcrumbHtml(ancestors, 'open-list') : ''}
+    ${breadcrumbHtml({
+      rootLabel: 'Listas',
+      rootAction: 'tab',
+      rootTarget: 'lists',
+      ancestors,
+      current: list.title,
+      action: 'open-list',
+    })}
     <div class="detail-layout">
       <aside class="detail-aside">
         ${linkedProject ? `<button class="link-chip" data-action="open-project" data-id="${escapeHtml(linkedProject.id)}">${icon('folder', 'tiny')} En «${escapeHtml(linkedProject.title)}»</button>` : ''}
@@ -520,7 +552,7 @@ function buildDetailRows(list, lists, directItems, sublists, settings, ui) {
             settings,
             ui,
           );
-      return `<div class="sublist-block">
+      return `<div class="sublist-block ${collapsed ? 'is-collapsed' : ''}">
         <div class="sublist-row" data-reorder-id="${escapeHtml(sub.id)}">
           <button class="sublist-toggle" data-action="toggle-collapse-list" data-id="${escapeHtml(sub.id)}" aria-label="${collapsed ? 'Expandir' : 'Colapsar'} ${escapeHtml(sub.title)}">${icon('chevron-down', `chevron ${collapsed ? 'collapsed' : ''}`)}</button>
           <button class="sublist-inner" data-action="open-list" data-id="${escapeHtml(sub.id)}">
@@ -549,12 +581,15 @@ function itemRow(item, options = {}) {
 }
 
 function renderSettings(ctx) {
-  const { settings } = ctx;
+  const { settings, data, ui } = ctx;
   const themes = [
     { value: 'light', label: 'Claro', icon: 'sun' },
     { value: 'dark', label: 'Oscuro', icon: 'moon' },
     { value: 'system', label: 'Seguir al Sistema', icon: 'phone' },
   ];
+  const trashCount = Array.isArray(data.trash) ? data.trash.length : 0;
+  const platform = isMacPlatform() ? 'mac' : 'other';
+  const groups = [...new Set(SHORTCUT_ACTIONS.map((action) => action.group))];
   return `<main class="screen settings-screen">
     ${header({ title: 'Ajustes' })}
     <section class="settings-group">
@@ -566,7 +601,30 @@ function renderSettings(ctx) {
           )
           .join('')}
       </div>
-      <p class="help">Se aplica al instante y queda guardado en este iPhone.</p>
+      <p class="help">Se aplica al instante y queda guardado en este dispositivo.</p>
+    </section>
+
+    <section class="settings-group">
+      <h3 class="section-title">Atajos</h3>
+      <div class="settings-card shortcuts-card">
+        ${groups
+          .map(
+            (group) => `<p class="shortcut-group">${escapeHtml(group)}</p>${SHORTCUT_ACTIONS.filter(
+              (action) => action.group === group,
+            )
+              .map((action) => {
+                const capturing = ui.captureShortcut === action.id;
+                return `<button class="settings-row shortcut-row ${capturing ? 'is-capturing' : ''}" data-action="edit-shortcut" data-shortcut="${action.id}">
+                  <span class="settings-main"><strong>${escapeHtml(action.label)}</strong><small>${escapeHtml(action.group)}</small></span>
+                  ${capturing ? '<span class="shortcut-capture">Presioná las teclas…</span>' : `<kbd class="shortcut-key">${escapeHtml(formatCombo(settings.shortcuts?.[action.id], platform))}</kbd>`}
+                </button>`;
+              })
+              .join('')}`,
+          )
+          .join('')}
+        <button class="settings-row" data-action="reset-shortcuts">${icon('restore', 'settings-icon')}<span class="settings-main"><strong>Restaurar Atajos</strong><small>Vuelven las combinaciones originales.</small></span></button>
+      </div>
+      <p class="help">Funcionan en la versión de escritorio. Tocá uno para cambiar la combinación.</p>
     </section>
 
     <section class="settings-group">
@@ -578,11 +636,19 @@ function renderSettings(ctx) {
     </section>
 
     <section class="settings-group">
+      <h3 class="section-title">Papelera</h3>
+      <div class="settings-card">
+        <button class="settings-row" data-action="open-trash">${icon('trash', 'settings-icon')}<span class="settings-main"><strong>Cosas Eliminadas</strong><small>${trashCount ? `${trashCount} ${trashCount === 1 ? 'elemento' : 'elementos'} · se guardan ${TRASH_RETENTION_DAYS} días` : 'Está vacía.'}</small></span>${icon('chevron-right', 'chevron muted')}</button>
+      </div>
+      <p class="help">Podés restaurar proyectos, listas, tareas e ítems. Lo que no restaures se borra solo a los ${TRASH_RETENTION_DAYS} días.</p>
+    </section>
+
+    <section class="settings-group">
       <h3 class="section-title">Privacidad</h3>
       <div class="privacy-card">
         ${icon('shield', 'privacy-icon')}
         <div>
-          <strong>Tus datos quedan en este iPhone.</strong>
+          <strong>Tus datos quedan en este dispositivo.</strong>
           <p>List Master no tiene cuenta, nube, analytics ni servidor. Las tareas se guardan en el almacenamiento local del navegador y nunca se envían a ningún lado.</p>
           <p>El sitio solo entrega los archivos de la app. No puede leer lo que escribís. Igual, hacé un export de vez en cuando: si borrás la app o el sistema limpia los datos, el archivo es tu respaldo.</p>
         </div>
@@ -609,6 +675,43 @@ function renderSettings(ctx) {
       </div>
     </section>
   </main>`;
+}
+
+function renderTrash(ctx) {
+  const { data } = ctx;
+  const entries = Array.isArray(data.trash) ? data.trash : [];
+  const body = entries.length
+    ? `<div class="stack trash-stack">${entries
+        .map((entry) => {
+          const days = trashDaysLeft(entry);
+          const kind = trashKindMeta(entry.kind);
+          return `<article class="card trash-card">
+            <div class="trash-row">
+              <span class="icon-tile sub">${icon(kind.icon)}</span>
+              <span class="trash-main">
+                <strong>${escapeHtml(entry.title || kind.label)}</strong>
+                <small>${escapeHtml(kind.label)} · ${days === 0 ? 'Se borra hoy' : `Quedan ${days} ${days === 1 ? 'día' : 'días'}`}</small>
+              </span>
+              <button class="text-button" data-action="restore-trash-entry" data-id="${escapeHtml(entry.id)}">${icon('restore', 'tiny')} Restaurar</button>
+              <button class="icon-button danger" data-action="delete-trash-entry" data-id="${escapeHtml(entry.id)}" aria-label="Eliminar Para Siempre ${escapeHtml(entry.title || kind.label)}">${icon('trash')}</button>
+            </div>
+          </article>`;
+        })
+        .join('')}</div>`
+    : `<div class="empty-state">${icon('trash', 'empty-icon')}<h2>La papelera está vacía.</h2><p>Cuando elimines algo, va a quedar acá ${TRASH_RETENTION_DAYS} días por si lo necesitás.</p></div>`;
+
+  return `<main class="screen trash-screen">
+    ${detailHeader(`<span class="detail-title">Papelera</span>${entries.length ? `<button class="text-button danger" data-action="empty-trash">Vaciar</button>` : ''}`)}
+    <p class="help trash-help">Se guardan ${TRASH_RETENTION_DAYS} días y también hay un máximo de ${MAX_TRASH_ENTRIES} elementos. Lo más viejo se borra primero.</p>
+    ${body}
+  </main>`;
+}
+
+function trashKindMeta(kind) {
+  if (kind === 'project') return { label: 'Proyecto', icon: 'folder' };
+  if (kind === 'list') return { label: 'Lista', icon: 'list' };
+  if (kind === 'item') return { label: 'Ítem de lista', icon: 'check' };
+  return { label: 'Tarea', icon: 'check-list' };
 }
 
 // Componentes
@@ -653,11 +756,23 @@ export function priorityChip(priority) {
   return `<span class="chip chip-priority tone-${meta.tone}">${icon('flag', 'chip-icon')}${escapeHtml(meta.label)}</span>`;
 }
 
-function taskRow(task, ctx, { project }) {
+function taskRow(task, ctx, { project, selectable = false, draggable = false }) {
   const due = task.dueDate ? formatShortDate(task.dueDate) : null;
   const overdue = task.dueDate && !task.done && isOverdue(task.dueDate);
-  return `<div class="task-row ${task.done ? 'is-done' : ''}">
-    <button class="task-check ${task.done ? 'is-checked' : ''}" data-action="toggle-task" data-id="${escapeHtml(task.id)}" aria-label="${escapeHtml(task.title)}, ${task.done ? 'hecha' : 'pendiente'}">${task.done ? icon('check', 'check-mark') : ''}</button>
+  const blockedBy = taskBlockedBy(task, ctx.data.tasks);
+  const selected = Boolean(ctx.ui.selectedTasks?.has(task.id));
+  const select = selectable
+    ? `<button class="select-box ${selected ? 'is-selected' : ''}" data-action="toggle-select-task" data-id="${escapeHtml(task.id)}" aria-pressed="${selected}" aria-label="${selected ? 'Quitar de la selección' : 'Seleccionar'} ${escapeHtml(task.title)}">${selected ? icon('check', 'select-mark') : ''}</button>`
+    : '';
+  const check = blockedBy
+    ? `<button class="task-check is-blocked" data-action="blocked-task" data-id="${escapeHtml(task.id)}" title="Se habilita cuando completás «${escapeHtml(blockedBy.title)}»" aria-label="${escapeHtml(task.title)}, bloqueada hasta completar ${escapeHtml(blockedBy.title)}">${icon('lock', 'check-mark lock-mark')}</button>`
+    : `<button class="task-check ${task.done ? 'is-checked' : ''}" data-action="toggle-task" data-id="${escapeHtml(task.id)}" aria-label="${escapeHtml(task.title)}, ${task.done ? 'hecha' : 'pendiente'}">${task.done ? icon('check', 'check-mark') : ''}</button>`;
+  const handle = draggable
+    ? `<span class="drag-handle task-drag-handle" data-drag-handle aria-label="Mover ${escapeHtml(task.title)}">${icon('drag', 'tiny')}</span>`
+    : '';
+  return `<div class="task-row ${task.done ? 'is-done' : ''} ${blockedBy ? 'is-blocked' : ''} ${selected ? 'is-selected' : ''}" data-task-id="${escapeHtml(task.id)}" data-project-id="${escapeHtml(project.id)}">
+    ${select}
+    ${check}
     <button class="task-main" data-action="open-task" data-id="${escapeHtml(task.id)}" data-project="${escapeHtml(project.id)}">
       <span class="task-title">${escapeHtml(task.title)}</span>
       ${
@@ -666,6 +781,7 @@ function taskRow(task, ctx, { project }) {
           : ''
       }
     </button>
+    ${handle}
   </div>`;
 }
 
@@ -690,19 +806,19 @@ function projectTreeHtml(project, ctx, { includeRootChildren }) {
     return items
       .map((item) => {
         if (item.kind === 'task') {
-          return `<div class="tree-task">${taskRow(item.task, ctx, { project: current })}</div>`;
+          return `<div class="tree-task">${taskRow(item.task, ctx, { project: current, selectable: true, draggable: true })}</div>`;
         }
         const sub = item.project;
         const subProgress = progressFor(sub.id, data.projects, data.tasks);
         return `<div class="tree-project">
-          <button class="subproject-row" data-action="open-project" data-id="${escapeHtml(sub.id)}">
+          <button class="subproject-row" data-action="open-project" data-id="${escapeHtml(sub.id)}" data-drop-project="${escapeHtml(sub.id)}">
             <span class="tree-branch"></span>
             <span class="icon-tile small ${sub.parentId ? 'sub' : ''}">${projectIconMarkup(sub)}</span>
             <span class="subproject-title ${sub.status === 'Cancelado' ? 'muted' : ''}">${escapeHtml(sub.title)}</span>
             <span class="subproject-count">${hasTasks(subProgress) ? `${subProgress.done} de ${subProgress.total}` : 'Sin tareas'}</span>
             ${icon('chevron-right', 'chevron muted')}
           </button>
-          <div class="subproject-children">${renderLevel(sub)}</div>
+          <div class="subproject-children" data-project-id="${escapeHtml(sub.id)}" data-drop-project="${escapeHtml(sub.id)}">${renderLevel(sub)}</div>
         </div>`;
       })
       .join('');
@@ -734,13 +850,15 @@ function ancestorsFor(item, collection) {
   return result;
 }
 
-function breadcrumbHtml(ancestors, action) {
-  return `<p class="breadcrumb">${ancestors
+function breadcrumbHtml({ rootLabel, rootAction, rootTarget, ancestors = [], current, action }) {
+  const root = `<button class="breadcrumb-link" data-action="${rootAction}"${rootTarget ? ` data-tab="${rootTarget}"` : ''}>${escapeHtml(rootLabel)}</button>`;
+  const middle = ancestors
     .map(
       (ancestor) =>
         `<button class="breadcrumb-link" data-action="${action}" data-id="${escapeHtml(ancestor.id)}">${escapeHtml(ancestor.title)}</button>`,
     )
-    .join('<span class="breadcrumb-sep" aria-hidden="true">/</span>')}</p>`;
+    .join('<span class="breadcrumb-sep" aria-hidden="true">/</span>');
+  return `<nav class="breadcrumb desktop-breadcrumb" aria-label="Ubicación">${root}<span class="breadcrumb-sep" aria-hidden="true">/</span>${middle ? `${middle}<span class="breadcrumb-sep" aria-hidden="true">/</span>` : ''}<span class="breadcrumb-current" aria-current="page">${escapeHtml(current)}</span></nav>`;
 }
 
 function projectMatchesFilter(project, filter) {

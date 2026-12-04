@@ -47,15 +47,48 @@ HTTPS sirve. Ver [DEPLOY.md](DEPLOY.md).
 - **Pendientes** es la pantalla de inicio: todas las tareas sin hacer, agrupadas por
   proyecto. Desde ahí se completan, editan, agregan y borran.
 - **Proyectos**: subproyectos hasta tres niveles, estados y prioridad opcional, ícono
-  propio o emoji. Se expanden en el lugar y hay filtros por estado y prioridad.
+  propio o emoji, y un objetivo o descripción corta. Se expanden en el lugar y hay
+  filtros por estado y prioridad.
 - **Listas**: listas y sublistas hasta tres niveles, vinculadas o no a un proyecto.
-- **Ajustes**: tema claro/oscuro/sistema, exportar todo, importar JSON e instrucciones
-  de instalación.
+- **Ajustes**: tema claro/oscuro/sistema, atajos de teclado, papelera, exportar todo,
+  importar JSON e instrucciones de instalación.
+
+### Escritorio
+
+La PWA está pensada también para usarse con teclado y mouse:
+
+- **Migas de pan** en el detalle de proyectos y listas, solo en pantallas anchas. El
+  botón de volver y el atajo de volver llevan al padre inmediato, no al inicio.
+- **Atajos configurables** para buscar, navegar, crear, expandir, colapsar, copiar,
+  cortar y pegar. Están todos listados en **Ajustes → Atajos** y se cambian tocando
+  uno y presionando la combinación nueva.
+- **Selección múltiple**: con mouse aparece una casilla al costado de cada tarea.
+  Marcá varias y usá copiar, cortar o pegar; no hay barras ni botones extra.
+- **Arrastrar tareas** desde el asa a otra tarjeta, subproyecto o grupo de Pendientes
+  para moverlas de proyecto. El destino se resalta mientras arrastrás.
+- **Emoji al escribir**: escribí `:` y el nombre (`:fuego`, `:corazon`) para ver
+  sugerencias. Las flechas recorren la lista; Enter o Tab insertan el emoji.
+
+### Tareas que esperan a otras
+
+En el formulario de una tarea podés elegir de qué otra tarea depende. Mientras esa
+otra no esté hecha, el check se muestra como un candado, la fila queda en gris y no
+se puede completar. Se permiten cadenas, pero no círculos. Si la tarea de la que
+dependía se elimina, la dependencia se limpia sola.
+
+### Papelera
+
+Eliminar un proyecto, lista, tarea o ítem ya no borra para siempre: lo manda a
+**Ajustes → Cosas Eliminadas**. Se guarda 30 días y hasta 100 elementos; lo más viejo
+sale primero. Desde ahí se puede restaurar o borrar definitivamente. Al restaurar un
+proyecto vuelven sus subproyectos y tareas; al restaurar una lista vuelven sus
+sublistas e ítems.
 
 ### Mover una tarea de proyecto
 
 Abrí la tarea, tocá **Proyecto** y elegí otro. La tarea se mueve completa: no se
-recrea ni pierde título, fecha, descripción, prioridad, ubicación o estado.
+recrea ni pierde título, fecha, descripción, prioridad, ubicación o estado. En
+escritorio también se puede arrastrar con el asa.
 
 ### Sesión Web del celular
 
@@ -68,12 +101,21 @@ sesión, no queda nada en la computadora. El detalle está en
 
 ### Diferencias con Android
 
-La PWA agrega dos cosas que Android todavía no tiene:
+La PWA agrega varias cosas que la app Android todavía no tiene:
 
+- **Objetivo o descripción** en proyectos.
+- **Papelera** con restauración, vencimiento a 30 días y tope de 100 elementos.
+- **Dependencias entre tareas** con candado y validación de círculos.
+- **Atajos de teclado configurables** y migas de pan de escritorio.
+- **Selección múltiple** con copiar, cortar y pegar.
+- **Arrastrar tareas** entre proyectos y subproyectos.
+- **Autocompletado de emoji** al escribir `:nombre`.
 - Cambiar el **proyecto padre** de un proyecto desde su formulario.
 - Cambiar la **lista padre** de una lista desde su formulario.
 
-Ambas operaciones validan ciclos y el límite de tres niveles.
+Todas las operaciones validan ciclos y los límites de profundidad. El respaldo JSON
+mantiene compatibilidad: Android ignora los campos nuevos que no conoce y la PWA los
+conserva cuando están presentes.
 
 ## Respaldo JSON
 
@@ -93,7 +135,8 @@ mismo de Android:
 
 Los nombres de campo van en español (`titulo`, `proyecto_padre`, `proyecto_id`,
 `lista_padre`, `hecha`, `orden`, …). Un export de Android se puede importar acá y
-viceversa.
+viceversa. Los campos nuevos son opcionales: `descripcion` en proyectos, `depende_de`
+en tareas y un array `papelera` con lo eliminado.
 
 **Importar reemplaza todo** lo que tengas en ese momento; el diálogo lo confirma y
 ofrece exportar primero. La importación se valida completa antes de aplicar nada.
@@ -132,6 +175,8 @@ pwa/
   js/location.js        Sugerencias de ubicación (Nominatim) y mini-mapa oscuro (OSM)
   js/domain.js          Reglas puras de proyectos, tareas y listas
   js/backup.js          Formato JSON compatible con Android
+  js/shortcuts.js       Definición, edición y comparación de atajos
+  js/emoji.js           Búsqueda local de emojis por nombre
   js/store.js           IndexedDB + espejo en localStorage
   js/remote.js          Modo remoto de la Sesión Web (solo lo sirve el celular)
   js/icons.js           Íconos SVG inline y escape de HTML
@@ -156,8 +201,8 @@ El flujo completo —versión, tests, commit, push, APK y caché— está en el
 ## Alcance
 
 - Pensada para iPhone en orientación vertical; en escritorio la navegación pasa a una
-  barra lateral con buscador global (`Ctrl`/`⌘` + `K`) y el detalle de proyectos y
-  listas deja la ficha al costado.
+  barra lateral con buscador global, migas de pan, atajos configurables y selección
+  múltiple. El detalle de proyectos y listas deja la ficha al costado.
 - Los datos son por navegador/perfil. No hay sincronización entre dispositivos.
 - Sin notificaciones push, sin segundo plano y sin acceso a contactos, cámara o
   ubicación.
@@ -165,4 +210,5 @@ El flujo completo —versión, tests, commit, push, APK y caché— está en el
 
 ## Versión
 
-La PWA acompaña la versión de Android: **2.2.0**.
+La PWA va por su cuenta en **2.3.0**. La app Android sigue en 2.2.0 hasta que reciba
+estas funciones; el formato de respaldo sigue siendo compatible.

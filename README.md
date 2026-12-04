@@ -152,13 +152,14 @@ Regla: **un cambio terminado se versiona, se prueba, se commitea, se pushea y se
 | Qué cambió | Dónde | Qué hacer |
 | --- | --- | --- |
 | Android | `app/build.gradle.kts` | `versionCode` +1 y `versionName` nuevo |
-| PWA, cambio de producto | `pwa/js/app.js` y `pwa/package.json` | Misma `APP_VERSION` / `version` que Android |
+| PWA, cambio de producto | `pwa/js/app.js` y `pwa/package.json` | Subir la versión propia de la PWA; puede ir delante de Android |
 | Shell de la PWA | `pwa/sw.js` | Subir `CACHE_VERSION` (por ejemplo `2.2.0-r1`) |
 | Solo documentación | — | No se toca la versión |
 
 Reglas prácticas:
 
 - Si el cambio afecta el producto en ambos clientes, Android y PWA comparten la misma versión.
+- Si la PWA suma una función que Android todavía no tiene, sube su propia versión (por ejemplo **2.3.0**) y Android alcanza ese número cuando la implemente.
 - Si es un arreglo **solo de la PWA** (CSS, caché, un texto), se mantiene `APP_VERSION` y se sube `CACHE_VERSION`. No hace falta volver a compilar el APK.
 - Si es **solo Android**, se sube la versión de Android y se vuelve a compilar el APK; la PWA no cambia.
 - Cualquier cambio en `styles.css`, `js/*.js`, íconos o fuentes de la PWA **obliga** a subir `CACHE_VERSION`, o el service worker sigue sirviendo la versión vieja.

@@ -5,9 +5,12 @@ import {
   DomainError,
   MAX_SUBLIST_DEPTH,
   MAX_SUBPROJECT_DEPTH,
+  MAX_TRASH_ENTRIES,
+  TRASH_RETENTION_DAYS,
   buildListRows,
   canHaveSublist,
   canHaveSubproject,
+  clearMissingTaskDependencies,
   compareTasks,
   listDepth,
   listProgress,
@@ -22,10 +25,16 @@ import {
   progressFor,
   progressPercentage,
   projectDepth,
+  pruneTrash,
   sortTasks,
   sortedItems,
+  taskBlockedBy,
+  taskIsBlocked,
+  trashDaysLeft,
+  trashIsExpired,
   validListParents,
   validProjectParents,
+  wouldCreateTaskCycle,
 } from '../js/domain.js';
 
 const AT = '2026-01-01T10:00:00.000Z';
@@ -245,4 +254,48 @@ test('newId genera UUID válidos', () => {
   for (let index = 0; index < 10; index += 1) {
     assert.match(newId(), pattern);
   }
+});
+
+test('las tareas bloqueadas esperan a que se complete la dependencia', () => {
+  const dependency = task('dep', 'p');
+  const blocked = task('blocked', 'p', { dependsOn: 'dep' });
+  assert.equal(taskBlockedBy(blocked, [dependency, blocked]).id, 'dep');
+  assert.equal(taskIsBlocked(blocked, [dependency, blocked]), true);
+  dependency.done = true;
+  assert.equal(taskBlockedBy(blocked, [dependency, blocked]), null);
+  assert.equal(taskIsBlocked(blocked, [dependency, blocked]), false);
+  assert.equal(taskBlockedBy(task('done', 'p', { done: true, dependsOn: 'dep' }), [dependency]), null);
+  assert.equal(taskBlockedBy(task('orphan', 'p', { dependsOn: 'missing' }), [dependency]), null);
+});
+
+test('las dependencias no pueden formar círculos ni quedar huérfanas', () => {
+  const first = task('first', 'p', { dependsOn: 'second' });
+  const second = task('second', 'p');
+  assert.equal(wouldCreateTaskCycle('second', 'first', [first, second]), true);
+  assert.equal(wouldCreateTaskCycle('first', 'first', [first, second]), true);
+  assert.equal(wouldCreateTaskCycle('first', 'missing', [first, second]), false);
+  const tasks = [first, second, task('orphan', 'p', { dependsOn: 'missing' })];
+  clearMissingTaskDependencies(tasks);
+  assert.equal(tasks[2].dependsOn, null);
+  assert.equal(tasks[0].dependsOn, 'second');
+});
+
+test('la papelera vence a los 30 días y guarda hasta 100 elementos', () => {
+  const now = Date.parse('2026-02-01T00:00:00.000Z');
+  const day = 24 * 60 * 60 * 1000;
+  const fresh = { id: 'fresh', deletedAt: new Date(now - day).toISOString() };
+  const old = { id: 'old', deletedAt: new Date(now - (TRASH_RETENTION_DAYS + 1) * day).toISOString() };
+  const pruned = pruneTrash([old, fresh], now);
+  assert.deepEqual(pruned.map((entry) => entry.id), ['fresh']);
+  assert.equal(trashDaysLeft(fresh, now), TRASH_RETENTION_DAYS - 1);
+  assert.equal(trashIsExpired(old, now), true);
+
+  const many = Array.from({ length: MAX_TRASH_ENTRIES + 5 }, (_, index) => ({
+    id: `entry-${index}`,
+    deletedAt: new Date(now - index * 1000).toISOString(),
+  }));
+  const capped = pruneTrash(many, now);
+  assert.equal(capped.length, MAX_TRASH_ENTRIES);
+  assert.equal(capped[0].id, 'entry-0');
+  assert.equal(capped.at(-1).id, `entry-${MAX_TRASH_ENTRIES - 1}`);
 });

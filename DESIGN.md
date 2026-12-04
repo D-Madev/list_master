@@ -349,8 +349,8 @@ La tarjeta muestra **un nivel**: primero las tareas directas del proyecto, despu
 
 ### 3.8 Formularios, hojas y diálogos
 
-- **Crear/editar proyecto:** pantalla completa; campos: Título (obligatorio, autofocus), Estado (por defecto Activo), Prioridad (opcional), Proyecto Padre (solo si se crea un subproyecto; se muestra read-only si viene del detalle). Sin descripción: no está en el modelo.
-- **Crear/editar tarea:** hoja inferior alta; Título (obligatorio), Fecha (opcional, con “Sin Fecha” y una × para limpiar). Sin prioridad por tarea: la prioridad es del proyecto en el MVP.
+- **Crear/editar proyecto:** pantalla completa; campos: Título (obligatorio, autofocus), Estado (por defecto Activo), Prioridad (opcional), Proyecto Padre (solo si se crea un subproyecto; se muestra read-only si viene del detalle). En Android todavía no hay descripción de proyecto; la PWA suma **Objetivo**.
+- **Crear/editar tarea:** hoja inferior alta; Título (obligatorio), Descripción, Prioridad, Fecha (opcional, con “Sin Fecha” y una × para limpiar) y Ubicación.
 - **Crear/editar lista:** pantalla completa; Título (obligatorio), Proyecto vinculado (opcional, selector simple sin búsqueda en el MVP).
 - **Campo de texto:** alto 48 dp, fondo `surface`, borde 1 dp `outline`, radio 14 dp; foco con borde `accent` de 2 dp; label arriba en 12 sp SemiBold `textSecondary`; error debajo en 12 sp `danger`.
 - **Teclado:** el botón de guardar queda visible por encima del teclado; el campo activo no queda tapado. Acción “Listo”/“Siguiente” en el teclado.
@@ -402,6 +402,19 @@ La tarjeta muestra **un nivel**: primero las tareas directas del proyecto, despu
 - **Tus Datos:** Exportar Todo (JSON), Importar JSON. Texto de ayuda: “Tus datos quedan en este celular. Exportá cuando quieras un respaldo.”
 - **Acerca De:** nombre, versión, “Hecho Para Vos”. Sin cuenta, sin analytics, sin nube.
 - No hay “Sincronizar”, “Compartir” ni “Iniciar Sesión”.
+
+### 4.6 PWA de escritorio (2.3.0)
+
+Estas reglas aplican a `pwa/` y complementan la app Android:
+
+- **Migas de pan** solo desde 900 px: raíz, ancestros y pantalla actual. El atajo de volver y el botón de atrás llevan al padre inmediato.
+- **Atajos configurables** en Ajustes, agrupados en Navegación, Crear, Vista y Selección. Se capturan tocando la fila y presionando la combinación; Escape cancela.
+- **Selección múltiple** con casillas visibles solo en dispositivos con puntero fino. Sin barra flotante: copiar, cortar y pegar se hacen con atajos.
+- **Arrastre de tareas** con asa, hacia tarjetas, subproyectos y grupos de Pendientes. El destino se marca con borde punteado y fondo suave.
+- **Dependencias:** el check bloqueado es un candado con borde discontinuo; la fila se atenúa. No se puede completar hasta resolver la tarea previa y se rechazan círculos.
+- **Papelera** en Ajustes: 30 días, 100 elementos, restauración completa de subárboles y borrado definitivo con confirmación.
+- **Emoji:** al escribir `:` más una letra aparece un popup local; flechas para recorrer, Enter/Tab para insertar, Escape o un clic afuera para cerrar.
+- **Conectores:** curvas de 8 px en los codos, guías continuas entre la fila padre y sus hijos, y sin huecos entre filas.
 
 ## 5. Movimiento y haptics
 
