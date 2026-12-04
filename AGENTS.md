@@ -91,6 +91,11 @@ for f in js/*.js sw.js; do node --check "$f" || exit 1; done
 Android y PWA comparten versión cuando el cambio es de producto en ambos. Un
 arreglo solo de PWA sube `CACHE_VERSION`, no la versión.
 
+Si el cambio de la PWA también viaja dentro del APK (porque la app embebe la PWA
+para la Sesión Web), se sube `versionCode`/`versionName` en `app/build.gradle.kts`,
+se reconstruye el APK y se versiona `listmaster.apk` en la raíz. No alcanza con
+pushear: el APK de la raíz quedaría con la PWA vieja.
+
 ## Publicar
 
 1. Tests de la parte tocada en verde.

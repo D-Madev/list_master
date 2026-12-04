@@ -99,9 +99,9 @@ celular sigue siendo la base; no hay cuenta ni servidor en internet y, al cerrar
 sesión, no queda nada en la computadora. El detalle está en
 [`docs/decisiones/0004-sesion-web.md`](../docs/decisiones/0004-sesion-web.md).
 
-### Diferencias con Android
+### Diferencias con la app nativa de Android
 
-La PWA agrega varias cosas que la app Android todavía no tiene:
+La PWA agrega varias cosas que la interfaz nativa de Android todavía no tiene:
 
 - **Objetivo o descripción** en proyectos.
 - **Papelera** con restauración, vencimiento a 30 días y tope de 100 elementos.
@@ -210,5 +210,6 @@ El flujo completo —versión, tests, commit, push, APK y caché— está en el
 
 ## Versión
 
-La PWA va por su cuenta en **2.3.0**. La app Android sigue en 2.2.0 hasta que reciba
-estas funciones; el formato de respaldo sigue siendo compatible.
+La PWA y el APK van en **2.3.0**. La interfaz nativa de Android conserva su alcance;
+estas funciones nuevas viven en la PWA, incluida la Sesión Web. El formato de respaldo
+sigue siendo compatible.

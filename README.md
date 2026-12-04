@@ -6,7 +6,7 @@ Es una app Android propia. Los datos quedan en el celular, sin cuenta ni servido
 
 ## Estado
 
-**Versión 2.2.0.** La app está completa según el alcance acordado:
+**Versión 2.3.0.** La app está completa según el alcance acordado:
 
 - Proyectos con subproyectos hasta tres niveles, estados y prioridad opcional, con ícono propio o emoji.
 - Listado de proyectos y listas en registros compactos que se despliegan en el lugar, con “Expandir Todo” / “Colapsar Todo”.
@@ -19,6 +19,7 @@ Es una app Android propia. Los datos quedan en el celular, sin cuenta ni servido
 - Proyectos ordenados solos por prioridad (Alta, Media, Baja, sin prioridad) y filtro por estado y prioridad que queda guardado.
 - Los subproyectos se pueden pasar a otro padre, siempre dentro de su mismo proyecto principal.
 - Listas simples, vinculadas o no a un proyecto; las tareas hechas se ocultan con un interruptor y la vista previa muestra primero las pendientes.
+- **PWA de escritorio 2.3.0**: papelera con restauración, atajos configurables, dependencias entre tareas, selección múltiple con copiar/cortar/pegar, arrastre entre proyectos, autocompletado de emoji y migas de pan.
 - Las tareas de lista tachadas conservan su lugar: solo las pendientes se reordenan arrastrando, con scroll automático cerca de los bordes y un acomodo animado entre filas.
 - Progreso calculado sobre el árbol de proyectos, sin contar listas.
 - Export e import JSON con nombres de campo en español, validado y atómico.
@@ -152,14 +153,14 @@ Regla: **un cambio terminado se versiona, se prueba, se commitea, se pushea y se
 | Qué cambió | Dónde | Qué hacer |
 | --- | --- | --- |
 | Android | `app/build.gradle.kts` | `versionCode` +1 y `versionName` nuevo |
-| PWA, cambio de producto | `pwa/js/app.js` y `pwa/package.json` | Subir la versión propia de la PWA; puede ir delante de Android |
-| Shell de la PWA | `pwa/sw.js` | Subir `CACHE_VERSION` (por ejemplo `2.2.0-r1`) |
+| PWA, cambio de producto | `pwa/js/app.js` y `pwa/package.json` | Misma `APP_VERSION` / `version` que Android |
+| Shell de la PWA | `pwa/sw.js` | Subir `CACHE_VERSION` (por ejemplo `2.3.0-r1`) |
 | Solo documentación | — | No se toca la versión |
 
 Reglas prácticas:
 
 - Si el cambio afecta el producto en ambos clientes, Android y PWA comparten la misma versión.
-- Si la PWA suma una función que Android todavía no tiene, sube su propia versión (por ejemplo **2.3.0**) y Android alcanza ese número cuando la implemente.
+- Si la PWA suma una función que también viaja dentro del APK, subí `versionCode`/`versionName`, corré `assembleRelease`, copiá el APK a la raíz y verificalo con `aapt` antes de commitear.
 - Si es un arreglo **solo de la PWA** (CSS, caché, un texto), se mantiene `APP_VERSION` y se sube `CACHE_VERSION`. No hace falta volver a compilar el APK.
 - Si es **solo Android**, se sube la versión de Android y se vuelve a compilar el APK; la PWA no cambia.
 - Cualquier cambio en `styles.css`, `js/*.js`, íconos o fuentes de la PWA **obliga** a subir `CACHE_VERSION`, o el service worker sigue sirviendo la versión vieja.
