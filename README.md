@@ -6,7 +6,7 @@ Es una app Android propia. Los datos quedan en el celular, sin cuenta ni servido
 
 ## Estado
 
-**Versión 2.3.0.** La app está completa según el alcance acordado:
+**Versión 2.4.0.** La app está completa según el alcance acordado:
 
 - Proyectos con subproyectos hasta tres niveles, estados y prioridad opcional, con ícono propio o emoji.
 - Listado de proyectos y listas en registros compactos que se despliegan en el lugar, con “Expandir Todo” / “Colapsar Todo”.
@@ -19,7 +19,7 @@ Es una app Android propia. Los datos quedan en el celular, sin cuenta ni servido
 - Proyectos ordenados solos por prioridad (Alta, Media, Baja, sin prioridad) y filtro por estado y prioridad que queda guardado.
 - Los subproyectos se pueden pasar a otro padre, siempre dentro de su mismo proyecto principal.
 - Listas simples, vinculadas o no a un proyecto; las tareas hechas se ocultan con un interruptor y la vista previa muestra primero las pendientes.
-- **PWA de escritorio 2.3.0**: papelera con restauración, atajos configurables, dependencias entre tareas, selección múltiple con copiar/cortar/pegar, arrastre entre proyectos, autocompletado de emoji y migas de pan.
+- **PWA de escritorio 2.4.0**: papelera con restauración, atajos configurables (incluido `Ctrl`/`⌘` + `Enter` para guardar), dependencias entre tareas de cualquier proyecto, selección múltiple por mantener presionado con barra de acciones, prioridad y estado con desplegable en el lugar, arrastre entre proyectos, autocompletado de emoji y migas de pan.
 - Las tareas de lista tachadas conservan su lugar: solo las pendientes se reordenan arrastrando, con scroll automático cerca de los bordes y un acomodo animado entre filas.
 - Progreso calculado sobre el árbol de proyectos, sin contar listas.
 - Export e import JSON con nombres de campo en español, validado y atómico.
@@ -154,7 +154,7 @@ Regla: **un cambio terminado se versiona, se prueba, se commitea, se pushea y se
 | --- | --- | --- |
 | Android | `app/build.gradle.kts` | `versionCode` +1 y `versionName` nuevo |
 | PWA, cambio de producto | `pwa/js/app.js` y `pwa/package.json` | Misma `APP_VERSION` / `version` que Android |
-| Shell de la PWA | `pwa/sw.js` | Subir `CACHE_VERSION` (por ejemplo `2.3.0-r1`) |
+| Shell de la PWA | `pwa/sw.js` | Subir `CACHE_VERSION` (por ejemplo `2.4.0-r1`) |
 | Solo documentación | — | No se toca la versión |
 
 Reglas prácticas:

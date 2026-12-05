@@ -59,11 +59,16 @@ La PWA está pensada también para usarse con teclado y mouse:
 
 - **Migas de pan** en el detalle de proyectos y listas, solo en pantallas anchas. El
   botón de volver y el atajo de volver llevan al padre inmediato, no al inicio.
-- **Atajos configurables** para buscar, navegar, crear, expandir, colapsar, copiar,
-  cortar y pegar. Están todos listados en **Ajustes → Atajos** y se cambian tocando
-  uno y presionando la combinación nueva.
-- **Selección múltiple**: con mouse aparece una casilla al costado de cada tarea.
-  Marcá varias y usá copiar, cortar o pegar; no hay barras ni botones extra.
+- **Atajos configurables** para buscar, navegar, crear, guardar, expandir, colapsar,
+  copiar, cortar y pegar. Están todos listados en **Ajustes → Atajos** y se cambian
+  tocando uno y presionando la combinación nueva. Guardar una tarea abierta es
+  `Ctrl`/`⌘` + `Enter` por defecto.
+- **Selección múltiple sin casillas**: mantené presionado el mouse sobre una tarea
+  para seleccionarla. Mientras haya selección, un click corto suma o quita tareas.
+  Las elegidas llevan contorno y relleno translúcido, y una barra inferior permite
+  copiar, cortar, pegar o cerrar la selección. `Escape` también la limpia.
+- **Prioridad y estado en el lugar**: en la tarjeta y en el detalle del proyecto, el
+  chip abre un desplegable con sus colores, sin abrir una hoja modal.
 - **Arrastrar tareas** desde el asa a otra tarjeta, subproyecto o grupo de Pendientes
   para moverlas de proyecto. El destino se resalta mientras arrastrás.
 - **Emoji al escribir**: escribí `:` y el nombre (`:fuego`, `:corazon`) para ver
@@ -71,10 +76,13 @@ La PWA está pensada también para usarse con teclado y mouse:
 
 ### Tareas que esperan a otras
 
-En el formulario de una tarea podés elegir de qué otra tarea depende. Mientras esa
-otra no esté hecha, el check se muestra como un candado, la fila queda en gris y no
-se puede completar. Se permiten cadenas, pero no círculos. Si la tarea de la que
-dependía se elimina, la dependencia se limpia sola.
+En el formulario de una tarea podés elegir de qué otra tarea depende. La elegida
+puede ser de **cualquier proyecto o lista**: la dependencia es transversal y muestra
+el camino completo (`Proyecto › Subproyecto › Tarea`). Mientras esa otra no esté
+hecha, el check se muestra como un candado, la fila queda en gris y no se puede
+completar. Se permiten cadenas, pero no círculos; las tareas que formarían un ciclo
+no aparecen en el selector. Si la tarea de la que dependía se elimina, la dependencia
+se limpia sola.
 
 ### Papelera
 
@@ -105,9 +113,10 @@ La PWA agrega varias cosas que la interfaz nativa de Android todavía no tiene:
 
 - **Objetivo o descripción** en proyectos.
 - **Papelera** con restauración, vencimiento a 30 días y tope de 100 elementos.
-- **Dependencias entre tareas** con candado y validación de círculos.
-- **Atajos de teclado configurables** y migas de pan de escritorio.
-- **Selección múltiple** con copiar, cortar y pegar.
+- **Dependencias entre tareas de cualquier proyecto** con candado y validación de círculos.
+- **Atajos de teclado configurables**, incluido `Ctrl`/`⌘` + `Enter` para guardar una tarea, y migas de pan de escritorio.
+- **Selección múltiple por mantener presionado**, con contorno y relleno translúcido, y barra para copiar, cortar y pegar.
+- **Prioridad y estado con desplegable en el lugar**, con colores.
 - **Arrastrar tareas** entre proyectos y subproyectos.
 - **Autocompletado de emoji** al escribir `:nombre`.
 - Cambiar el **proyecto padre** de un proyecto desde su formulario.
@@ -210,6 +219,6 @@ El flujo completo —versión, tests, commit, push, APK y caché— está en el
 
 ## Versión
 
-La PWA y el APK van en **2.3.0**. La interfaz nativa de Android conserva su alcance;
+La PWA y el APK van en **2.4.0**. La interfaz nativa de Android conserva su alcance;
 estas funciones nuevas viven en la PWA, incluida la Sesión Web. El formato de respaldo
 sigue siendo compatible.

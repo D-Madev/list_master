@@ -3,6 +3,8 @@
 
 import {
   MAX_TRASH_ENTRIES,
+  PRIORITIES,
+  PROJECT_STATUSES,
   TRASH_RETENTION_DAYS,
   canHaveSubproject,
   childListsOf,
@@ -182,7 +184,7 @@ function renderPendingBlock(block, ctx) {
         const project = group.project;
         const adding = ctx.ui.addingProjectId === project.id;
         const taskRows = group.tasks
-          .map((task) => taskRow(task, ctx, { project, selectable: true, draggable: true }))
+          .map((task) => taskRow(task, ctx, { project, draggable: true }))
           .join('');
         return `<div class="pending-group" ${indent}>
           <button class="group-header" data-action="open-project" data-id="${escapeHtml(project.id)}" data-drop-project="${escapeHtml(project.id)}">
@@ -293,8 +295,7 @@ function renderProjectCard(project, ctx) {
     ${progressPill(progress)}
     ${project.description ? `<p class="project-objective clamp-two">${escapeHtml(project.description)}</p>` : ''}
     <div class="properties">
-      <button class="property-row" data-action="open-priority-picker" data-id="${escapeHtml(project.id)}">${icon('flag', 'property-icon')}<span>Prioridad</span>${priorityChip(project.priority)}</button>
-      <button class="property-row" data-action="open-status-picker" data-id="${escapeHtml(project.id)}">${icon(statusMeta(project.status).icon, 'property-icon')}<span>Estado</span>${statusChip(project.status)}</button>
+      ${propertiesHtml(project, ui.inlineMenu)}
     </div>
     ${
       project.status === 'Terminado' && pending > 0
@@ -360,8 +361,7 @@ function renderProjectDetail(ctx) {
       <aside class="detail-aside">
         ${hasTasks(progress) ? progressPill(progress) : ''}
         <div class="properties card">
-          <button class="property-row" data-action="open-priority-picker" data-id="${escapeHtml(project.id)}">${icon('flag', 'property-icon')}<span>Prioridad</span>${priorityChip(project.priority)}</button>
-          <button class="property-row" data-action="open-status-picker" data-id="${escapeHtml(project.id)}">${icon(statusMeta(project.status).icon, 'property-icon')}<span>Estado</span>${statusChip(project.status)}</button>
+          ${propertiesHtml(project, ui.inlineMenu)}
         </div>
         ${project.description ? `<div class="objective-card"><span class="objective-label">Objetivo</span><p class="project-description">${escapeHtml(project.description)}</p></div>` : ''}
         ${
@@ -756,14 +756,73 @@ export function priorityChip(priority) {
   return `<span class="chip chip-priority tone-${meta.tone}">${icon('flag', 'chip-icon')}${escapeHtml(meta.label)}</span>`;
 }
 
-function taskRow(task, ctx, { project, selectable = false, draggable = false }) {
+// Propiedades con desplegable en el lugar. En escritorio no hace falta abrir
+// una hoja para cambiar prioridad o estado: la lista de opciones crece debajo.
+function propertiesHtml(project, inlineMenu) {
+  const priorityOpen =
+    inlineMenu?.type === 'priority' && inlineMenu.projectId === project.id;
+  const statusOpen = inlineMenu?.type === 'status' && inlineMenu.projectId === project.id;
+  return `<div class="property-group">
+      <button class="property-row ${priorityOpen ? 'is-open' : ''}" data-action="toggle-inline-priority" data-id="${escapeHtml(project.id)}" aria-expanded="${priorityOpen}">${icon('flag', 'property-icon')}<span>Prioridad</span>${priorityChip(project.priority)}</button>
+      ${priorityOpen ? inlineMenuHtml('priority', project) : ''}
+    </div>
+    <div class="property-group">
+      <button class="property-row ${statusOpen ? 'is-open' : ''}" data-action="toggle-inline-status" data-id="${escapeHtml(project.id)}" aria-expanded="${statusOpen}">${icon(statusMeta(project.status).icon, 'property-icon')}<span>Estado</span>${statusChip(project.status)}</button>
+      ${statusOpen ? inlineMenuHtml('status', project) : ''}
+    </div>`;
+}
+
+export function selectionBarHtml(ctx) {
+  const count = ctx.ui.selectedTasks?.size || 0;
+  if (!count) return '';
+  return `<div class="selection-bar" role="toolbar" aria-label="Tareas seleccionadas">
+    <span class="selection-count">${count} ${count === 1 ? 'tarea' : 'tareas'}</span>
+    <div class="selection-actions">
+      <button type="button" class="selection-action" data-action="copy-selected">Copiar</button>
+      <button type="button" class="selection-action" data-action="cut-selected">Cortar</button>
+      <button type="button" class="selection-action" data-action="paste-tasks">Pegar</button>
+      <button type="button" class="selection-action is-primary" data-action="clear-selection">Listo</button>
+    </div>
+  </div>`;
+}
+
+function inlineMenuHtml(type, project) {
+  const status = type === 'status';
+  const current = status ? project.status : project.priority || '';
+  const options = status
+    ? PROJECT_STATUSES.map((entry) => ({
+        value: entry.value,
+        label: entry.label,
+        tone: entry.tone,
+        icon: entry.icon,
+      }))
+    : [
+        { value: '', label: 'Sin Prioridad', tone: 'neutral', icon: 'flag' },
+        ...PRIORITIES.map((entry) => ({
+          value: entry.value,
+          label: entry.label,
+          tone: entry.tone,
+          icon: 'flag',
+        })),
+      ];
+  return `<div class="inline-menu" role="menu" aria-label="${status ? 'Estado' : 'Prioridad'}">
+    ${options
+      .map(
+        (option) => `<button type="button" class="inline-option" role="menuitemradio" aria-checked="${current === option.value}" data-action="${status ? 'choose-inline-status' : 'choose-inline-priority'}" data-id="${escapeHtml(project.id)}" data-value="${escapeHtml(option.value)}">
+          <span class="inline-option-icon tone-${option.tone}">${icon(option.icon, 'small-icon')}</span>
+          <span class="inline-option-label">${escapeHtml(option.label)}</span>
+          ${current === option.value ? icon('check', 'inline-check') : ''}
+        </button>`,
+      )
+      .join('')}
+  </div>`;
+}
+
+function taskRow(task, ctx, { project, draggable = false }) {
   const due = task.dueDate ? formatShortDate(task.dueDate) : null;
   const overdue = task.dueDate && !task.done && isOverdue(task.dueDate);
   const blockedBy = taskBlockedBy(task, ctx.data.tasks);
   const selected = Boolean(ctx.ui.selectedTasks?.has(task.id));
-  const select = selectable
-    ? `<button class="select-box ${selected ? 'is-selected' : ''}" data-action="toggle-select-task" data-id="${escapeHtml(task.id)}" aria-pressed="${selected}" aria-label="${selected ? 'Quitar de la selección' : 'Seleccionar'} ${escapeHtml(task.title)}">${selected ? icon('check', 'select-mark') : ''}</button>`
-    : '';
   const check = blockedBy
     ? `<button class="task-check is-blocked" data-action="blocked-task" data-id="${escapeHtml(task.id)}" title="Se habilita cuando completás «${escapeHtml(blockedBy.title)}»" aria-label="${escapeHtml(task.title)}, bloqueada hasta completar ${escapeHtml(blockedBy.title)}">${icon('lock', 'check-mark lock-mark')}</button>`
     : `<button class="task-check ${task.done ? 'is-checked' : ''}" data-action="toggle-task" data-id="${escapeHtml(task.id)}" aria-label="${escapeHtml(task.title)}, ${task.done ? 'hecha' : 'pendiente'}">${task.done ? icon('check', 'check-mark') : ''}</button>`;
@@ -771,7 +830,6 @@ function taskRow(task, ctx, { project, selectable = false, draggable = false }) 
     ? `<span class="drag-handle task-drag-handle" data-drag-handle aria-label="Mover ${escapeHtml(task.title)}">${icon('drag', 'tiny')}</span>`
     : '';
   return `<div class="task-row ${task.done ? 'is-done' : ''} ${blockedBy ? 'is-blocked' : ''} ${selected ? 'is-selected' : ''}" data-task-id="${escapeHtml(task.id)}" data-project-id="${escapeHtml(project.id)}">
-    ${select}
     ${check}
     <button class="task-main" data-action="open-task" data-id="${escapeHtml(task.id)}" data-project="${escapeHtml(project.id)}">
       <span class="task-title">${escapeHtml(task.title)}</span>
@@ -806,7 +864,7 @@ function projectTreeHtml(project, ctx, { includeRootChildren }) {
     return items
       .map((item) => {
         if (item.kind === 'task') {
-          return `<div class="tree-task">${taskRow(item.task, ctx, { project: current, selectable: true, draggable: true })}</div>`;
+          return `<div class="tree-task">${taskRow(item.task, ctx, { project: current, draggable: true })}</div>`;
         }
         const sub = item.project;
         const subProgress = progressFor(sub.id, data.projects, data.tasks);

@@ -26,10 +26,22 @@ function keyEvent(key, modifiers = {}) {
 
 test('los atajos por defecto cubren navegación, creación y selección', () => {
   const ids = SHORTCUT_ACTIONS.map((action) => action.id);
-  for (const id of ['search', 'back', 'new.task', 'nav.projects', 'select.copy']) {
+  for (const id of ['search', 'back', 'new.task', 'nav.projects', 'select.copy', 'save.task']) {
     assert.ok(ids.includes(id));
     assert.equal(typeof DEFAULT_SHORTCUTS[id], 'string');
   }
+});
+
+test('guardar tarea se puede disparar con Ctrl o ⌘ + Enter', () => {
+  const shortcuts = normalizeShortcuts(null);
+  assert.equal(
+    findShortcutAction(shortcuts, keyEvent('Enter', { ctrlKey: true })),
+    'save.task',
+  );
+  assert.equal(
+    findShortcutAction(shortcuts, keyEvent('Enter', { metaKey: true })),
+    'save.task',
+  );
 });
 
 test('normalizar completa los atajos que faltan y respeta los vacíos', () => {

@@ -49,10 +49,17 @@ import {
   isMacPlatform,
   normalizeShortcuts,
 } from './shortcuts.js';
-import { formatLongDate, needsNav, renderNav, renderScreen, renderSearchResults } from './views.js';
+import {
+  formatLongDate,
+  needsNav,
+  renderNav,
+  renderScreen,
+  renderSearchResults,
+  selectionBarHtml,
+} from './views.js';
 import { buildSearchResults } from './search.js';
 
-const APP_VERSION = '2.3.0';
+const APP_VERSION = '2.4.0';
 // Tachar tarda en verse y la fila se va suave: se re-renderiza al final.
 const COMPLETION_LEAVE_MS = 620;
 const COMPLETION_TOTAL_MS = 900;
@@ -76,6 +83,7 @@ let ui = {
   collapsedLists: new Set(),
   addingProjectId: null,
   selectedTasks: new Set(),
+  inlineMenu: null,
   captureShortcut: null,
 };
 let searchState = { query: '', open: false, activeIndex: -1, results: [] };
@@ -93,6 +101,9 @@ let toastAction = null;
 let suppressClick = false;
 let dragState = null;
 let dragScrollFrame = null;
+let longPress = null;
+let longPressFired = false;
+const LONG_PRESS_MS = 450;
 
 const appRoot = document.getElementById('app');
 const navRoot = document.getElementById('nav-root');
@@ -158,6 +169,7 @@ function navigate(name, id = null) {
   closeAllSheets();
   clearSearch();
   ui.selectedTasks.clear();
+  ui.inlineMenu = null;
   const target = `#/${name}${id ? `/${encodeURIComponent(id)}` : ''}`;
   if (location.hash === target) {
     route = parseRoute(target);
@@ -173,6 +185,7 @@ function handleHashChange() {
   closeAllSheets();
   clearSearch();
   ui.selectedTasks.clear();
+  ui.inlineMenu = null;
   render();
   flushPendingSheet();
 }
@@ -363,6 +376,9 @@ function render({ preserveScroll = false } = {}) {
     document.activeElement.id === 'global-search';
   const ctx = { data, settings, ui, route, version: APP_VERSION };
   appRoot.innerHTML = renderScreen(ctx);
+  if (ui.selectedTasks.size && (route.name === 'pending' || route.name === 'project')) {
+    appRoot.insertAdjacentHTML('beforeend', selectionBarHtml(ctx));
+  }
   // La barra se oculta en móvil con CSS fuera de las pestañas; en escritorio
   // queda como barra lateral también en el detalle de proyecto o lista.
   if (searchState.query.trim()) {
@@ -542,10 +558,10 @@ function renderTaskSheet(sheet, index) {
       <span class="field-label">Depende De <span class="optional">Opcional</span></span>
       <button type="button" class="selector-row" data-action="open-task-dependency">
         <span class="selector-icon">${icon('lock', 'small-icon')}</span>
-        <span class="selector-main"><span class="selector-value">${escapeHtml(dependency ? `«${dependency.title}»` : 'Sin Dependencia')}</span></span>
+        <span class="selector-main"><span class="selector-value">${escapeHtml(dependency ? `«${dependency.title}»` : 'Sin Dependencia')}</span>${dependency ? `<span class="selector-sub">${escapeHtml(projectPathFor(dependency.projectId))}</span>` : ''}</span>
         ${icon('chevron-right', 'chevron muted')}
       </button>
-      <p class="help">La tarea queda bloqueada hasta que completes la elegida.</p>
+      <p class="help">La tarea queda bloqueada hasta que completes la elegida. Puede ser de cualquier proyecto o lista.</p>
     </div>
     <div class="field" data-location-field>
       <span class="field-label">Ubicación <span class="optional">Opcional</span></span>
@@ -760,33 +776,52 @@ function renderListPicker(sheet, index) {
   });
 }
 
+function projectPathFor(projectId) {
+  const index = new Map(data.projects.map((project) => [project.id, project]));
+  const names = [];
+  const visited = new Set();
+  let current = index.get(projectId) || null;
+  while (current && !visited.has(current.id)) {
+    visited.add(current.id);
+    names.unshift(current.title);
+    current = current.parentId ? index.get(current.parentId) || null : null;
+  }
+  return names.join(' › ') || 'Proyecto';
+}
+
 function renderTaskDependencyPicker(sheet, index) {
-  const projectId = sheet.projectId || null;
-  const allowed = projectId ? subtreeIds(projectId, data.projects) : null;
-  const projectTitles = new Map(data.projects.map((project) => [project.id, project.title]));
+  // La dependencia es transversal: cualquier tarea de cualquier proyecto o
+  // lista puede bloquear a otra, siempre que no se forme un ciclo.
   const options = data.tasks
     .filter((task) => task.id !== sheet.taskId)
-    .filter((task) => !allowed || allowed.has(task.projectId))
+    .filter((task) => !sheet.taskId || !wouldCreateTaskCycle(sheet.taskId, task.id, data.tasks))
+    .map((task) => ({ task, path: projectPathFor(task.projectId) }))
     .sort((a, b) => {
-      const projectA = projectTitles.get(a.projectId) || '';
-      const projectB = projectTitles.get(b.projectId) || '';
-      if (projectA !== projectB) return projectA.localeCompare(projectB, 'es');
-      return a.title.localeCompare(b.title, 'es');
+      if (a.path !== b.path) return a.path.localeCompare(b.path, 'es');
+      return a.task.title.localeCompare(b.task.title, 'es');
     });
+  let lastPath = null;
   const rows = options
-    .map(
-      (task) => `<button type="button" class="picker-row" data-action="choose-task-dependency" data-id="${escapeHtml(task.id)}">
+    .map(({ task, path }) => {
+      const divider =
+        lastPath !== null && lastPath !== path
+          ? '<div class="picker-divider" role="separator"></div>'
+          : '';
+      lastPath = path;
+      return `${divider}<button type="button" class="picker-row" data-action="choose-task-dependency" data-id="${escapeHtml(task.id)}">
         <span class="picker-icon">${task.done ? icon('status-done', 'small-icon') : icon('check-list', 'small-icon')}</span>
-        <span class="picker-main"><span class="picker-title">${escapeHtml(task.title)}</span><small>${escapeHtml(projectTitles.get(task.projectId) || 'Proyecto')}</small></span>
+        <span class="picker-main"><span class="picker-title">${escapeHtml(task.title)}</span><small>${escapeHtml(path)}</small></span>
         ${sheet.currentId === task.id ? icon('check', 'picker-check') : ''}
-      </button>`,
-    )
+      </button>`;
+    })
     .join('');
   const body = `<button type="button" class="picker-row" data-action="choose-task-dependency" data-id="">
       <span class="picker-icon">${icon('lock', 'small-icon')}</span>
       <span class="picker-title">Sin Dependencia</span>
       ${sheet.currentId ? '' : icon('check', 'picker-check')}
-    </button>${rows || '<p class="empty-inline">No hay otras tareas en este proyecto.</p>'}`;
+    </button>
+    <p class="help">Puede ser de cualquier proyecto o lista. No se permiten ciclos.</p>
+    ${rows || '<p class="empty-inline">No hay otras tareas disponibles.</p>'}`;
   return sheetShell(index, { title: sheet.title || 'Depende De', body });
 }
 
@@ -967,6 +1002,10 @@ function bindEvents() {
   document.addEventListener('pointermove', onDragMove, { passive: false });
   document.addEventListener('pointerup', onDragEnd);
   document.addEventListener('pointercancel', onDragCancel);
+  document.addEventListener('pointerdown', onLongPressStart);
+  document.addEventListener('pointermove', onLongPressMove, { passive: true });
+  document.addEventListener('pointerup', onLongPressEnd);
+  document.addEventListener('pointercancel', onLongPressEnd);
 
   const media = window.matchMedia('(prefers-color-scheme: dark)');
   if (media.addEventListener) {
@@ -994,6 +1033,13 @@ function onClick(event) {
 
 function onDocumentClick(event) {
   const target = event.target;
+  if (
+    ui.inlineMenu &&
+    !(target instanceof Element && target.closest('.properties'))
+  ) {
+    ui.inlineMenu = null;
+    render({ preserveScroll: true });
+  }
   if (emojiPopup) {
     const insidePopup = target instanceof Element && target.closest('.emoji-popup');
     const onActiveInput = target === emojiState.input;
@@ -1230,14 +1276,35 @@ function onKeyDown(event) {
       popSheet();
       return;
     }
+    if (ui.inlineMenu) {
+      event.preventDefault();
+      ui.inlineMenu = null;
+      render({ preserveScroll: true });
+      return;
+    }
+    if (ui.selectedTasks.size) {
+      event.preventDefault();
+      ui.selectedTasks.clear();
+      render({ preserveScroll: true });
+      return;
+    }
     return;
   }
 
   if (event.repeat) return;
+  const action = findShortcutAction(settings.shortcuts, event);
+  // Guardar funciona incluso con el foco dentro de un campo de la hoja.
+  if (action === 'save.task' && sheets.length) {
+    const sheet = sheets[sheets.length - 1];
+    if (['task', 'project', 'item'].includes(sheet.type)) {
+      event.preventDefault();
+      saveSheetForm(sheet.type);
+    }
+    return;
+  }
   // Con una hoja abierta manda Escape; el resto de atajos espera a cerrarla.
   if (sheets.length) return;
   if (isEditableTarget(target)) return;
-  const action = findShortcutAction(settings.shortcuts, event);
   if (!action) return;
   event.preventDefault();
   runShortcut(action);
@@ -1265,6 +1332,9 @@ function runShortcut(action) {
       return;
     case 'new.task':
       openNewTask(route.name === 'project' ? route.id : null);
+      return;
+    case 'save.task':
+      if (sheets.length) saveSheetForm(sheets[sheets.length - 1].type);
       return;
     case 'new.list':
       openListSheet(null, null);
@@ -1339,20 +1409,24 @@ function handleAction(action, element, event) {
       return;
     case 'toggle-expand-project':
       toggleSet(ui.expandedProjects, id);
+      ui.inlineMenu = null;
       render({ preserveScroll: true });
       return;
     case 'collapse-project':
       ui.expandedProjects.delete(id);
+      ui.inlineMenu = null;
       render({ preserveScroll: true });
       return;
     case 'expand-all-projects':
       data.projects
         .filter((project) => !project.parentId)
         .forEach((project) => ui.expandedProjects.add(project.id));
+      ui.inlineMenu = null;
       render({ preserveScroll: true });
       return;
     case 'collapse-all-projects':
       ui.expandedProjects.clear();
+      ui.inlineMenu = null;
       render({ preserveScroll: true });
       return;
     case 'toggle-expand-list':
@@ -1381,6 +1455,13 @@ function handleAction(action, element, event) {
       toggleTask(id);
       return;
     case 'open-task':
+      // Con una selección activa, el click suma o quita tareas en vez de abrir
+      // la hoja: así se arma la selección múltiple sin tocar casillas.
+      if (ui.selectedTasks.size) {
+        toggleTaskSelection(id);
+        render({ preserveScroll: true });
+        return;
+      }
       openTaskSheet(id);
       return;
     case 'new-project':
@@ -1395,6 +1476,22 @@ function handleAction(action, element, event) {
     case 'open-status-picker':
       openStatusPicker(id);
       return;
+    case 'toggle-inline-priority':
+      toggleInlineMenu('priority', id);
+      return;
+    case 'toggle-inline-status':
+      toggleInlineMenu('status', id);
+      return;
+    case 'choose-inline-priority':
+      setProjectPriority(id, element.dataset.value || null);
+      return;
+    case 'choose-inline-status':
+      setProjectStatus(id, element.dataset.value || 'Activo');
+      return;
+    case 'clear-selection':
+      ui.selectedTasks.clear();
+      render({ preserveScroll: true });
+      return;
     case 'blocked-task': {
       const blocked = findTask(id);
       const dependency = taskBlockedBy(blocked, data.tasks);
@@ -1403,12 +1500,6 @@ function handleAction(action, element, event) {
           ? `Se habilita cuando completás «${dependency.title}».`
           : 'Esa tarea está bloqueada.',
       );
-      return;
-    }
-    case 'toggle-select-task': {
-      if (ui.selectedTasks.has(id)) ui.selectedTasks.delete(id);
-      else ui.selectedTasks.add(id);
-      render({ preserveScroll: true });
       return;
     }
     case 'copy-selected':
@@ -2108,6 +2199,7 @@ function setProjectStatus(projectId, status) {
   if (!project) return;
   project.status = status;
   project.updatedAt = nowIso();
+  ui.inlineMenu = null;
   persist();
   closeAllSheets();
   render({ preserveScroll: true });
@@ -2120,11 +2212,25 @@ function setProjectPriority(projectId, priority) {
   if (!project) return;
   project.priority = priority || null;
   project.updatedAt = nowIso();
+  ui.inlineMenu = null;
   persist();
   closeAllSheets();
   render({ preserveScroll: true });
   const meta = priorityMeta(priority);
   showToast(meta ? `Prioridad: ${meta.label}.` : 'Prioridad quitada.');
+}
+
+function toggleInlineMenu(type, projectId) {
+  const project = findProject(projectId);
+  if (!project) return;
+  const open = ui.inlineMenu?.type === type && ui.inlineMenu.projectId === projectId;
+  ui.inlineMenu = open ? null : { type, projectId };
+  render({ preserveScroll: true });
+}
+
+function toggleTaskSelection(taskId) {
+  if (ui.selectedTasks.has(taskId)) ui.selectedTasks.delete(taskId);
+  else ui.selectedTasks.add(taskId);
 }
 
 function chooseStatus(value) {
@@ -2706,7 +2812,7 @@ function requestEmptyTrash() {
 function copySelectedTasks(mode) {
   const selected = data.tasks.filter((task) => ui.selectedTasks.has(task.id));
   if (!selected.length) {
-    showToast('Seleccioná alguna tarea con la casilla.');
+    showToast('Mantené presionada una tarea para seleccionarla.');
     return;
   }
   taskClipboard = {
@@ -2889,6 +2995,68 @@ function localDate() {
 
 function isDraggableRow(row) {
   return !(row.classList.contains('item-row') && row.classList.contains('is-done'));
+}
+
+// Selección por mantener presionado (escritorio). El click corto sigue
+// abriendo la tarea; si ya hay selección, el click suma o quita.
+function onLongPressStart(event) {
+  if (event.button !== undefined && event.button !== 0) return;
+  if (sheets.length) return;
+  // En táctil manda el scroll: el gesto es solo para puntero fino.
+  if (event.pointerType && event.pointerType !== 'mouse') return;
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target) return;
+  const row = target.closest('.task-row[data-task-id]');
+  if (!row || row.classList.contains('is-dragging')) return;
+  if (target.closest('.task-check, [data-drag-handle]')) return;
+  cancelLongPress();
+  longPressFired = false;
+  longPress = {
+    id: row.dataset.taskId,
+    pointerId: event.pointerId,
+    x: event.clientX,
+    y: event.clientY,
+    row,
+    timer: setTimeout(() => {
+      longPress = null;
+      if (!row.isConnected) return;
+      longPressFired = true;
+      suppressClick = true;
+      row.classList.remove('is-pressing');
+      toggleTaskSelection(row.dataset.taskId);
+      render({ preserveScroll: true });
+    }, LONG_PRESS_MS),
+  };
+  row.classList.add('is-pressing');
+}
+
+function onLongPressMove(event) {
+  if (!longPress) return;
+  if (event.pointerId !== longPress.pointerId) return;
+  if (Math.hypot(event.clientX - longPress.x, event.clientY - longPress.y) > 8) {
+    cancelLongPress();
+  }
+}
+
+function onLongPressEnd(event) {
+  if (longPress && event && event.pointerId !== undefined && event.pointerId !== longPress.pointerId) {
+    return;
+  }
+  cancelLongPress();
+  if (!longPressFired) return;
+  longPressFired = false;
+  // El click llega justo después de soltar; si no llega, no dejamos el
+  // bloqueo activo para siempre.
+  setTimeout(() => {
+    suppressClick = false;
+  }, 400);
+}
+
+function cancelLongPress() {
+  if (!longPress) return;
+  clearTimeout(longPress.timer);
+  longPress.row.classList.remove('is-pressing');
+  longPress = null;
 }
 
 function onDragStart(event) {

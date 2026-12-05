@@ -268,6 +268,16 @@ test('las tareas bloqueadas esperan a que se complete la dependencia', () => {
   assert.equal(taskBlockedBy(task('orphan', 'p', { dependsOn: 'missing' }), [dependency]), null);
 });
 
+test('las dependencias cruzan proyectos y listas sin perder el bloqueo', () => {
+  const dependency = task('dep', 'proyecto-a');
+  const blocked = task('blocked', 'proyecto-b', { dependsOn: 'dep' });
+  assert.equal(taskBlockedBy(blocked, [dependency, blocked]).id, 'dep');
+  assert.equal(taskIsBlocked(blocked, [dependency, blocked]), true);
+  assert.equal(wouldCreateTaskCycle('dep', 'blocked', [dependency, blocked]), true);
+  dependency.done = true;
+  assert.equal(taskBlockedBy(blocked, [dependency, blocked]), null);
+});
+
 test('las dependencias no pueden formar círculos ni quedar huérfanas', () => {
   const first = task('first', 'p', { dependsOn: 'second' });
   const second = task('second', 'p');

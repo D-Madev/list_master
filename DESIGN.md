@@ -354,7 +354,7 @@ La tarjeta muestra **un nivel**: primero las tareas directas del proyecto, despu
 - **Crear/editar lista:** pantalla completa; Título (obligatorio), Proyecto vinculado (opcional, selector simple sin búsqueda en el MVP).
 - **Campo de texto:** alto 48 dp, fondo `surface`, borde 1 dp `outline`, radio 14 dp; foco con borde `accent` de 2 dp; label arriba en 12 sp SemiBold `textSecondary`; error debajo en 12 sp `danger`.
 - **Teclado:** el botón de guardar queda visible por encima del teclado; el campo activo no queda tapado. Acción “Listo”/“Siguiente” en el teclado.
-- **Selector de estado/prioridad:** hoja inferior con una fila por opción, icono + etiqueta + check en la seleccionada. Tocar una opción la aplica y cierra; no hay botón “Guardar” extra.
+- **Selector de estado/prioridad:** hoja inferior con una fila por opción, icono + etiqueta + check en la seleccionada. Tocar una opción la aplica y cierra; no hay botón “Guardar” extra. En la PWA de escritorio el mismo selector crece en el lugar, debajo de la propiedad, sin hoja modal.
 - **Fecha:** date picker de Material 3, solo fecha; al elegir, se muestra “Viernes 30 de Octubre” y una × para limpiar.
 - **Diálogo de borrado:** título con el nombre entre comillas angulares, cuerpo con la consecuencia exacta, botón destructivo y “Cancelar”. No se borra con un swipe en el MVP.
 - **Límites de texto:** proyecto/tarea/lista 120 caracteres; ítem de lista 200. Se valida al guardar; no se trunca en silencio.
@@ -403,15 +403,16 @@ La tarjeta muestra **un nivel**: primero las tareas directas del proyecto, despu
 - **Acerca De:** nombre, versión, “Hecho Para Vos”. Sin cuenta, sin analytics, sin nube.
 - No hay “Sincronizar”, “Compartir” ni “Iniciar Sesión”.
 
-### 4.6 PWA de escritorio (2.3.0)
+### 4.6 PWA de escritorio (2.4.0)
 
 Estas reglas aplican a `pwa/` y complementan la app Android:
 
 - **Migas de pan** solo desde 900 px: raíz, ancestros y pantalla actual. El atajo de volver y el botón de atrás llevan al padre inmediato.
-- **Atajos configurables** en Ajustes, agrupados en Navegación, Crear, Vista y Selección. Se capturan tocando la fila y presionando la combinación; Escape cancela.
-- **Selección múltiple** con casillas visibles solo en dispositivos con puntero fino. Sin barra flotante: copiar, cortar y pegar se hacen con atajos.
+- **Atajos configurables** en Ajustes, agrupados en Navegación, Crear, Formularios, Vista y Selección. Se capturan tocando la fila y presionando la combinación; Escape cancela. `Ctrl`/`⌘` + `Enter` guarda la hoja de tarea, proyecto o ítem abierta.
+- **Selección múltiple por mantener presionado:** no hay casillas. Mantener el mouse 450 ms sobre una tarea la selecciona; con selección activa, un click corto suma o quita tareas y no abre la hoja. Las elegidas llevan contorno y relleno translúcido (`var(--text)` al 12 %, visible en claro y oscuro). Una barra inferior centrada ofrece Copiar, Cortar, Pegar y Listo; `Escape` también limpia la selección.
+- **Prioridad y estado en el lugar:** el chip abre un desplegable debajo de la propiedad, con icono y color por opción y check en la elegida. El mismo patrón se usa en la tarjeta y en el detalle. El menú “⋯” conserva las hojas para el resto de acciones.
 - **Arrastre de tareas** con asa, hacia tarjetas, subproyectos y grupos de Pendientes. El destino se marca con borde punteado y fondo suave.
-- **Dependencias:** el check bloqueado es un candado con borde discontinuo; la fila se atenúa. No se puede completar hasta resolver la tarea previa y se rechazan círculos.
+- **Dependencias transversales:** cualquier tarea de cualquier proyecto o lista puede bloquear a otra. El selector muestra el camino completo (`Proyecto › Subproyecto`) y oculta las tareas que formarían un ciclo. El check bloqueado es un candado con borde discontinuo; la fila se atenúa y no se puede completar hasta resolver la tarea previa.
 - **Papelera** en Ajustes: 30 días, 100 elementos, restauración completa de subárboles y borrado definitivo con confirmación.
 - **Emoji:** al escribir `:` más una letra aparece un popup local; flechas para recorrer, Enter/Tab para insertar, Escape o un clic afuera para cerrar.
 - **Conectores:** curvas de 8 px en los codos, guías continuas entre la fila padre y sus hijos, y sin huecos entre filas.
