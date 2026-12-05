@@ -59,6 +59,9 @@ La PWA está pensada también para usarse con teclado y mouse:
 
 - **Migas de pan** en el detalle de proyectos y listas, solo en pantallas anchas. El
   botón de volver y el atajo de volver llevan al padre inmediato, no al inicio.
+- **Objetivo multilínea y editable**: en el detalle del proyecto, el objetivo conserva
+  los saltos de línea tal como se escribieron. Un click sobre él lo edita en el lugar;
+  `Ctrl`/`⌘` + `Enter` guarda y `Escape` cancela.
 - **Atajos configurables** para buscar, navegar, crear, guardar, expandir, colapsar,
   copiar, cortar y pegar. Están todos listados en **Ajustes → Atajos** y se cambian
   tocando uno y presionando la combinación nueva. Guardar una tarea abierta es
@@ -68,7 +71,8 @@ La PWA está pensada también para usarse con teclado y mouse:
   Las elegidas llevan contorno y relleno translúcido, y una barra inferior permite
   copiar, cortar, pegar o cerrar la selección. `Escape` también la limpia.
 - **Prioridad y estado en el lugar**: en la tarjeta y en el detalle del proyecto, el
-  chip abre un desplegable con sus colores, sin abrir una hoja modal.
+  chip abre un desplegable flotante con sus colores, sin abrir una hoja modal ni
+  agrandar el contenedor donde aparece.
 - **Arrastrar tareas** desde el asa a otra tarjeta, subproyecto o grupo de Pendientes
   para moverlas de proyecto. El destino se resalta mientras arrastrás.
 - **Emoji al escribir**: escribí `:` y el nombre (`:fuego`, `:corazon`) para ver
@@ -78,11 +82,12 @@ La PWA está pensada también para usarse con teclado y mouse:
 
 En el formulario de una tarea podés elegir de qué otra tarea depende. La elegida
 puede ser de **cualquier proyecto o lista**: la dependencia es transversal y muestra
-el camino completo (`Proyecto › Subproyecto › Tarea`). Mientras esa otra no esté
-hecha, el check se muestra como un candado, la fila queda en gris y no se puede
-completar. Se permiten cadenas, pero no círculos; las tareas que formarían un ciclo
-no aparecen en el selector. Si la tarea de la que dependía se elimina, la dependencia
-se limpia sola.
+el camino completo (`Proyecto › Subproyecto › Tarea`). El selector está ordenado como
+el árbol de proyectos y tiene un **buscador** que filtra por título o por camino,
+resaltando lo que coincide. Mientras esa otra no esté hecha, el check se muestra como
+un candado, la fila queda en gris y no se puede completar. Se permiten cadenas, pero
+no círculos; las tareas que formarían un ciclo no aparecen en el selector. Si la tarea
+de la que dependía se elimina, la dependencia se limpia sola.
 
 ### Papelera
 
@@ -219,6 +224,6 @@ El flujo completo —versión, tests, commit, push, APK y caché— está en el
 
 ## Versión
 
-La PWA y el APK van en **2.4.0**. La interfaz nativa de Android conserva su alcance;
+La PWA y el APK van en **2.5.0**. La interfaz nativa de Android conserva su alcance;
 estas funciones nuevas viven en la PWA, incluida la Sesión Web. El formato de respaldo
 sigue siendo compatible.

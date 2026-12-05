@@ -57,9 +57,9 @@ import {
   renderSearchResults,
   selectionBarHtml,
 } from './views.js';
-import { buildSearchResults } from './search.js';
+import { buildSearchResults, foldText, highlightHtml } from './search.js';
 
-const APP_VERSION = '2.4.0';
+const APP_VERSION = '2.5.0';
 // Tachar tarda en verse y la fila se va suave: se re-renderiza al final.
 const COMPLETION_LEAVE_MS = 620;
 const COMPLETION_TOTAL_MS = 900;
@@ -84,6 +84,7 @@ let ui = {
   addingProjectId: null,
   selectedTasks: new Set(),
   inlineMenu: null,
+  objectiveEditing: null,
   captureShortcut: null,
 };
 let searchState = { query: '', open: false, activeIndex: -1, results: [] };
@@ -170,6 +171,7 @@ function navigate(name, id = null) {
   clearSearch();
   ui.selectedTasks.clear();
   ui.inlineMenu = null;
+  ui.objectiveEditing = null;
   const target = `#/${name}${id ? `/${encodeURIComponent(id)}` : ''}`;
   if (location.hash === target) {
     route = parseRoute(target);
@@ -186,6 +188,7 @@ function handleHashChange() {
   clearSearch();
   ui.selectedTasks.clear();
   ui.inlineMenu = null;
+  ui.objectiveEditing = null;
   render();
   flushPendingSheet();
 }
@@ -789,39 +792,64 @@ function projectPathFor(projectId) {
   return names.join(' › ') || 'Proyecto';
 }
 
-function renderTaskDependencyPicker(sheet, index) {
+function dependencyResultsHtml(sheet) {
   // La dependencia es transversal: cualquier tarea de cualquier proyecto o
-  // lista puede bloquear a otra, siempre que no se forme un ciclo.
+  // lista puede bloquear a otra, siempre que no se forme un ciclo. El orden
+  // sigue el árbol de proyectos, no el alfabeto de los caminos.
+  const query = String(sheet.query || '').trim();
+  const needle = foldText(query);
+  const projectOrder = new Map(
+    flattenProjects(data.projects).map((row, index) => [row.project.id, index]),
+  );
   const options = data.tasks
     .filter((task) => task.id !== sheet.taskId)
     .filter((task) => !sheet.taskId || !wouldCreateTaskCycle(sheet.taskId, task.id, data.tasks))
-    .map((task) => ({ task, path: projectPathFor(task.projectId) }))
+    .map((task) => ({
+      task,
+      path: projectPathFor(task.projectId),
+      order: projectOrder.get(task.projectId) ?? Number.MAX_SAFE_INTEGER,
+    }))
+    .filter(
+      ({ task, path }) =>
+        !needle || foldText(task.title).includes(needle) || foldText(path).includes(needle),
+    )
     .sort((a, b) => {
-      if (a.path !== b.path) return a.path.localeCompare(b.path, 'es');
+      if (a.order !== b.order) return a.order - b.order;
       return a.task.title.localeCompare(b.task.title, 'es');
     });
-  let lastPath = null;
+  let lastProjectId = null;
   const rows = options
     .map(({ task, path }) => {
       const divider =
-        lastPath !== null && lastPath !== path
+        lastProjectId !== null && lastProjectId !== task.projectId
           ? '<div class="picker-divider" role="separator"></div>'
           : '';
-      lastPath = path;
+      lastProjectId = task.projectId;
       return `${divider}<button type="button" class="picker-row" data-action="choose-task-dependency" data-id="${escapeHtml(task.id)}">
         <span class="picker-icon">${task.done ? icon('status-done', 'small-icon') : icon('check-list', 'small-icon')}</span>
-        <span class="picker-main"><span class="picker-title">${escapeHtml(task.title)}</span><small>${escapeHtml(path)}</small></span>
+        <span class="picker-main"><span class="picker-title">${highlightHtml(task.title, query)}</span><small>${highlightHtml(path, query)}</small></span>
         ${sheet.currentId === task.id ? icon('check', 'picker-check') : ''}
       </button>`;
     })
     .join('');
-  const body = `<button type="button" class="picker-row" data-action="choose-task-dependency" data-id="">
+  if (rows) return rows;
+  return `<p class="empty-inline">${
+    query ? 'No hay tareas que coincidan con la búsqueda.' : 'No hay otras tareas disponibles.'
+  }</p>`;
+}
+
+function renderTaskDependencyPicker(sheet, index) {
+  const body = `<label class="field picker-search-field">
+      <span class="field-label">Buscar</span>
+      <input class="input picker-search" type="search" name="dependencyQuery" data-dependency-search data-autofocus value="${escapeHtml(sheet.query || '')}" placeholder="Tarea o proyecto" autocomplete="off" spellcheck="false">
+    </label>
+    <button type="button" class="picker-row" data-action="choose-task-dependency" data-id="">
       <span class="picker-icon">${icon('lock', 'small-icon')}</span>
       <span class="picker-title">Sin Dependencia</span>
       ${sheet.currentId ? '' : icon('check', 'picker-check')}
     </button>
     <p class="help">Puede ser de cualquier proyecto o lista. No se permiten ciclos.</p>
-    ${rows || '<p class="empty-inline">No hay otras tareas disponibles.</p>'}`;
+    <div class="dependency-results" data-dependency-results>${dependencyResultsHtml(sheet)}</div>`;
   return sheetShell(index, { title: sheet.title || 'Depende De', body });
 }
 
@@ -1067,6 +1095,11 @@ function onSubmit(event) {
     saveSheetForm(form.dataset.sheetForm);
     return;
   }
+  if (form.matches('[data-objective-form]')) {
+    event.preventDefault();
+    saveObjectiveForm(form);
+    return;
+  }
   if (form.matches('[data-add-task]')) {
     event.preventDefault();
     const input = form.querySelector('input[name="title"]');
@@ -1153,6 +1186,15 @@ function onInput(event) {
     searchState.open = true;
     searchState.activeIndex = 0;
     updateSearchUi();
+    return;
+  }
+  if (target.matches('[data-dependency-search]')) {
+    const sheet = sheets[sheets.length - 1];
+    if (sheet && sheet.type === 'task-picker') {
+      sheet.query = target.value;
+      const results = document.querySelector('[data-dependency-results]');
+      if (results) results.innerHTML = dependencyResultsHtml(sheet);
+    }
     return;
   }
   if (!target.name) return;
@@ -1276,6 +1318,12 @@ function onKeyDown(event) {
       popSheet();
       return;
     }
+    if (ui.objectiveEditing) {
+      event.preventDefault();
+      ui.objectiveEditing = null;
+      render({ preserveScroll: true });
+      return;
+    }
     if (ui.inlineMenu) {
       event.preventDefault();
       ui.inlineMenu = null;
@@ -1293,14 +1341,25 @@ function onKeyDown(event) {
 
   if (event.repeat) return;
   const action = findShortcutAction(settings.shortcuts, event);
-  // Guardar funciona incluso con el foco dentro de un campo de la hoja.
-  if (action === 'save.task' && sheets.length) {
-    const sheet = sheets[sheets.length - 1];
-    if (['task', 'project', 'item'].includes(sheet.type)) {
-      event.preventDefault();
-      saveSheetForm(sheet.type);
+  // Guardar funciona incluso con el foco dentro de un campo de la hoja o del
+  // objetivo del proyecto.
+  if (action === 'save.task') {
+    if (sheets.length) {
+      const sheet = sheets[sheets.length - 1];
+      if (['task', 'project', 'item'].includes(sheet.type)) {
+        event.preventDefault();
+        saveSheetForm(sheet.type);
+      }
+      return;
     }
-    return;
+    if (ui.objectiveEditing) {
+      const form = document.querySelector('[data-objective-form]');
+      if (form) {
+        event.preventDefault();
+        form.requestSubmit();
+      }
+      return;
+    }
   }
   // Con una hoja abierta manda Escape; el resto de atajos espera a cerrarla.
   if (sheets.length) return;
@@ -1488,6 +1547,16 @@ function handleAction(action, element, event) {
     case 'choose-inline-status':
       setProjectStatus(id, element.dataset.value || 'Activo');
       return;
+    case 'edit-project-objective':
+      ui.objectiveEditing = id;
+      ui.inlineMenu = null;
+      render({ preserveScroll: true });
+      focusObjectiveEditor();
+      return;
+    case 'cancel-objective':
+      ui.objectiveEditing = null;
+      render({ preserveScroll: true });
+      return;
     case 'clear-selection':
       ui.selectedTasks.clear();
       render({ preserveScroll: true });
@@ -1599,6 +1668,7 @@ function handleAction(action, element, event) {
         taskId: sheet?.taskId || null,
         projectId: sheet?.draft?.projectId || null,
         currentId: sheet?.draft?.dependsOn || null,
+        query: '',
       });
       return;
     }
@@ -2231,6 +2301,31 @@ function toggleInlineMenu(type, projectId) {
 function toggleTaskSelection(taskId) {
   if (ui.selectedTasks.has(taskId)) ui.selectedTasks.delete(taskId);
   else ui.selectedTasks.add(taskId);
+}
+
+function focusObjectiveEditor() {
+  requestAnimationFrame(() => {
+    const textarea = document.querySelector('[data-objective-form] textarea[name="description"]');
+    if (!textarea) return;
+    textarea.focus();
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+  });
+}
+
+function saveObjectiveForm(form) {
+  const project = findProject(form.dataset.id);
+  if (!project) return;
+  const textarea = form.querySelector('textarea[name="description"]');
+  try {
+    project.description = normalizeDescription(textarea ? textarea.value : '');
+    project.updatedAt = nowIso();
+    ui.objectiveEditing = null;
+    persist();
+    render({ preserveScroll: true });
+    showToast(project.description ? 'Objetivo guardado.' : 'Objetivo quitado.');
+  } catch (error) {
+    showToast(error.message || 'No pudimos guardar el objetivo.');
+  }
 }
 
 function chooseStatus(value) {

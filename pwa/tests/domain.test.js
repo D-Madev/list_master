@@ -243,6 +243,8 @@ test('los títulos, la descripción y la ubicación se validan', () => {
   assert.throws(() => normalizeTitle('   '), DomainError);
   assert.throws(() => normalizeTitle('x'.repeat(121)), DomainError);
   assert.equal(normalizeDescription('  detalle  '), 'detalle');
+  // Los saltos de línea internos se conservan tal como se editaron.
+  assert.equal(normalizeDescription('  uno\ndos\n\ncuatro  '), 'uno\ndos\n\ncuatro');
   assert.throws(() => normalizeDescription('x'.repeat(2001)), DomainError);
   assert.equal(normalizeLocation('  Ferretería  '), 'Ferretería');
   assert.equal(normalizeLocation(null), '');

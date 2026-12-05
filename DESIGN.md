@@ -403,19 +403,20 @@ La tarjeta muestra **un nivel**: primero las tareas directas del proyecto, despu
 - **Acerca De:** nombre, versión, “Hecho Para Vos”. Sin cuenta, sin analytics, sin nube.
 - No hay “Sincronizar”, “Compartir” ni “Iniciar Sesión”.
 
-### 4.6 PWA de escritorio (2.4.0)
+### 4.6 PWA de escritorio (2.5.0)
 
 Estas reglas aplican a `pwa/` y complementan la app Android:
 
 - **Migas de pan** solo desde 900 px: raíz, ancestros y pantalla actual. El atajo de volver y el botón de atrás llevan al padre inmediato.
 - **Atajos configurables** en Ajustes, agrupados en Navegación, Crear, Formularios, Vista y Selección. Se capturan tocando la fila y presionando la combinación; Escape cancela. `Ctrl`/`⌘` + `Enter` guarda la hoja de tarea, proyecto o ítem abierta.
 - **Selección múltiple por mantener presionado:** no hay casillas. Mantener el mouse 450 ms sobre una tarea la selecciona; con selección activa, un click corto suma o quita tareas y no abre la hoja. Las elegidas llevan contorno y relleno translúcido (`var(--text)` al 12 %, visible en claro y oscuro). Una barra inferior centrada ofrece Copiar, Cortar, Pegar y Listo; `Escape` también limpia la selección.
-- **Prioridad y estado en el lugar:** el chip abre un desplegable debajo de la propiedad, con icono y color por opción y check en la elegida. El mismo patrón se usa en la tarjeta y en el detalle. El menú “⋯” conserva las hojas para el resto de acciones.
+- **Objetivo editable y multilínea:** en el detalle del proyecto, el objetivo conserva los saltos de línea originales (`white-space: pre-wrap`). Un click abre un `textarea` en el lugar; `Ctrl`/`⌘` + `Enter` guarda y `Escape` cancela. El objetivo vacío se ofrece como “Agregar un objetivo…”, sin una tarjeta vacía.
+- **Prioridad y estado en el lugar:** el chip abre un desplegable flotante debajo de la propiedad (`position: absolute`, sombra y `z-index`), con icono y color por opción y check en la elegida. El menú se superpone a lo que sigue y no cambia la altura del contenedor. El mismo patrón se usa en la tarjeta y en el detalle. El menú “⋯” conserva las hojas para el resto de acciones.
 - **Arrastre de tareas** con asa, hacia tarjetas, subproyectos y grupos de Pendientes. El destino se marca con borde punteado y fondo suave.
-- **Dependencias transversales:** cualquier tarea de cualquier proyecto o lista puede bloquear a otra. El selector muestra el camino completo (`Proyecto › Subproyecto`) y oculta las tareas que formarían un ciclo. El check bloqueado es un candado con borde discontinuo; la fila se atenúa y no se puede completar hasta resolver la tarea previa.
+- **Dependencias transversales:** cualquier tarea de cualquier proyecto o lista puede bloquear a otra. El selector está ordenado como el árbol de proyectos, tiene un buscador por título o camino, resalta las coincidencias y oculta las tareas que formarían un ciclo. El check bloqueado es un candado con borde discontinuo; la fila se atenúa y no se puede completar hasta resolver la tarea previa.
 - **Papelera** en Ajustes: 30 días, 100 elementos, restauración completa de subárboles y borrado definitivo con confirmación.
 - **Emoji:** al escribir `:` más una letra aparece un popup local; flechas para recorrer, Enter/Tab para insertar, Escape o un clic afuera para cerrar.
-- **Conectores:** curvas de 8 px en los codos, guías continuas entre la fila padre y sus hijos, y sin huecos entre filas.
+- **Conectores:** curvas de 8 px en los codos, guías continuas entre la fila padre y sus hijos, y sin huecos entre filas. El tallo sale del vértice del chevron y queda detrás del ícono; el codo de una sublista termina en el centro de su chevron, y una sublista vacía o colapsada no dibuja tallo y muestra el chevron cerrado sin acción de expansión.
 
 ## 5. Movimiento y haptics
 

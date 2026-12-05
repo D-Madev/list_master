@@ -363,7 +363,7 @@ function renderProjectDetail(ctx) {
         <div class="properties card">
           ${propertiesHtml(project, ui.inlineMenu)}
         </div>
-        ${project.description ? `<div class="objective-card"><span class="objective-label">Objetivo</span><p class="project-description">${escapeHtml(project.description)}</p></div>` : ''}
+        ${objectiveHtml(project, ui)}
         ${
           project.status === 'Terminado' && pending > 0
             ? `<p class="notice warning">Te quedan ${pending} tareas sin hacer.</p>`
@@ -541,20 +541,30 @@ function buildDetailRows(list, lists, directItems, sublists, settings, ui) {
       }
       const sub = row.list;
       const subProgress = listProgress(sub, lists);
-      const collapsed = ui.collapsedLists.has(sub.id);
+      const subChildren = childListsOf(sub.id, lists);
+      const subItems = sortedItems(sub);
+      const hasContent = Boolean(
+        subItems.some((item) => settings.showDoneListItems || !item.done) || subChildren.length,
+      );
+      const collapsed = !hasContent || ui.collapsedLists.has(sub.id);
       const childRows = collapsed
         ? ''
         : buildDetailRows(
             { ...sub, items: sub.items || [] },
             lists,
-            sortedItems(sub),
-            childListsOf(sub.id, lists),
+            subItems,
+            subChildren,
             settings,
             ui,
           );
+      // Una sublista sin ítems ni hijas no necesita chevron de expansión ni
+      // un tallo colgando: se ve cerrada y la fila entera abre la lista.
+      const toggle = hasContent
+        ? `<button class="sublist-toggle" data-action="toggle-collapse-list" data-id="${escapeHtml(sub.id)}" aria-label="${collapsed ? 'Expandir' : 'Colapsar'} ${escapeHtml(sub.title)}">${icon('chevron-down', `chevron ${collapsed ? 'collapsed' : ''}`)}</button>`
+        : `<span class="sublist-toggle is-empty" aria-hidden="true">${icon('chevron-right', 'chevron')}</span>`;
       return `<div class="sublist-block ${collapsed ? 'is-collapsed' : ''}">
         <div class="sublist-row" data-reorder-id="${escapeHtml(sub.id)}">
-          <button class="sublist-toggle" data-action="toggle-collapse-list" data-id="${escapeHtml(sub.id)}" aria-label="${collapsed ? 'Expandir' : 'Colapsar'} ${escapeHtml(sub.title)}">${icon('chevron-down', `chevron ${collapsed ? 'collapsed' : ''}`)}</button>
+          ${toggle}
           <button class="sublist-inner" data-action="open-list" data-id="${escapeHtml(sub.id)}">
             <span class="sublist-icon">${icon('list')}</span>
             <span class="sublist-title">${escapeHtml(sub.title)}</span>
@@ -770,6 +780,26 @@ function propertiesHtml(project, inlineMenu) {
       <button class="property-row ${statusOpen ? 'is-open' : ''}" data-action="toggle-inline-status" data-id="${escapeHtml(project.id)}" aria-expanded="${statusOpen}">${icon(statusMeta(project.status).icon, 'property-icon')}<span>Estado</span>${statusChip(project.status)}</button>
       ${statusOpen ? inlineMenuHtml('status', project) : ''}
     </div>`;
+}
+
+// Objetivo del proyecto: se lee con los saltos de línea originales y se
+// edita en el lugar, sin abrir la hoja completa del proyecto.
+function objectiveHtml(project, ui) {
+  if (ui.objectiveEditing === project.id) {
+    return `<form class="objective-card is-editing" data-objective-form data-id="${escapeHtml(project.id)}">
+      <span class="objective-label">Objetivo</span>
+      <textarea class="input textarea objective-textarea" name="description" maxlength="2000" rows="4" placeholder="Para qué existe este proyecto">${escapeHtml(project.description || '')}</textarea>
+      <div class="objective-actions">
+        <button type="button" class="text-button" data-action="cancel-objective">Cancelar</button>
+        <button type="submit" class="primary-button">Guardar</button>
+      </div>
+    </form>`;
+  }
+  const hasDescription = Boolean(project.description);
+  return `<button type="button" class="objective-card ${hasDescription ? '' : 'is-empty'}" data-action="edit-project-objective" data-id="${escapeHtml(project.id)}" aria-label="${hasDescription ? 'Editar' : 'Agregar'} objetivo de ${escapeHtml(project.title)}">
+    <span class="objective-label">Objetivo</span>
+    ${hasDescription ? `<span class="project-description">${escapeHtml(project.description)}</span>` : '<span class="objective-placeholder">Agregar un objetivo…</span>'}
+  </button>`;
 }
 
 export function selectionBarHtml(ctx) {

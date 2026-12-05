@@ -690,6 +690,7 @@ body.has-nav .selection-bar {
   font-size: 13px;
   line-height: 1.5;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .project-objective.clamp-two {
@@ -700,16 +701,71 @@ body.has-nav .selection-bar {
 }
 
 .project-description {
+  display: block;
   margin: 0;
   padding: 0;
 }
 
 .objective-card {
+  display: block;
+  width: 100%;
   margin-top: 10px;
   padding: 12px 14px;
   border: 1px solid var(--outline);
   border-radius: 14px;
   background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease;
+}
+
+.objective-card:hover {
+  background: var(--surface-alt);
+  border-color: var(--text-tertiary);
+}
+
+.objective-card.is-editing {
+  cursor: default;
+  background: var(--surface);
+}
+
+.objective-card.is-editing:hover {
+  border-color: var(--outline);
+}
+
+.objective-card.is-empty {
+  color: var(--text-tertiary);
+}
+
+.objective-placeholder {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+.objective-textarea {
+  width: 100%;
+  min-height: 86px;
+  margin-top: 4px;
+  resize: vertical;
+}
+
+.objective-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.objective-actions .primary-button,
+.objective-actions .text-button {
+  min-height: 36px;
+  padding: 0 14px;
 }
 
 .objective-label {
@@ -808,6 +864,7 @@ body.has-nav .selection-bar {
 }
 
 .property-group {
+  position: relative;
   display: flex;
   flex-direction: column;
 }
@@ -816,17 +873,23 @@ body.has-nav .selection-bar {
   background: var(--surface-alt);
 }
 
-/* Desplegable en el lugar: crece debajo de la propiedad, sin hoja modal. */
+/* Desplegable flotante: se superpone a lo que sigue en vez de empujarlo. */
 .inline-menu {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 0;
+  z-index: 40;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin: 2px 4px 6px;
+  min-width: min(240px, 100%);
+  max-width: min(280px, calc(100vw - 24px));
   padding: 4px;
   border: 1px solid var(--outline);
   border-radius: 12px;
   background: var(--surface);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--shadow-float);
+  transform-origin: top right;
   animation: inline-menu-in 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
@@ -1574,6 +1637,7 @@ body.has-nav .selection-bar {
 
 .sublist-block {
   position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
 }
@@ -1593,10 +1657,12 @@ body.has-nav .selection-bar {
 .sublist-block > .sublist-row::after {
   content: '';
   position: absolute;
+  z-index: -1;
   top: 50%;
   bottom: 0;
   left: 19px;
   width: 1px;
+  border-radius: 1px;
   background: var(--outline);
   pointer-events: none;
 }
@@ -1617,6 +1683,11 @@ body.has-nav .selection-bar {
   height: 44px;
   flex: 0 0 38px;
   color: var(--text-tertiary);
+}
+
+.sublist-toggle.is-empty {
+  cursor: default;
+  opacity: 0.5;
 }
 
 .sublist-inner {
@@ -1710,9 +1781,12 @@ body.has-nav .selection-bar {
   height: calc(50% - 8px);
 }
 
-/* Las listas hijas tienen su propia fila arriba del subárbol. */
+/* Las listas hijas tienen su propia fila arriba del subárbol. El codo
+   termina en el centro del chevron, donde arranca su tallo, y queda detrás
+   del ícono para no cortarlo. */
 .sublist-children > .sublist-block::after {
   top: 15px;
+  width: 26px;
 }
 
 .sublist-children > .sublist-block:last-child::before {
@@ -2568,6 +2642,20 @@ body:not(.has-nav) .bottom-nav {
   width: 20px;
   height: 20px;
   color: var(--accent);
+}
+
+.picker-search-field {
+  margin-bottom: 10px;
+}
+
+.picker-search {
+  width: 100%;
+}
+
+.dependency-results mark {
+  border-radius: 3px;
+  background: var(--highlight-soft);
+  color: var(--text);
 }
 
 .confirm-message {
