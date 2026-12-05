@@ -59,7 +59,7 @@ import {
 } from './views.js';
 import { buildSearchResults, foldText, highlightHtml } from './search.js';
 
-const APP_VERSION = '2.5.0';
+const APP_VERSION = '2.6.0';
 // Tachar tarda en verse y la fila se va suave: se re-renderiza al final.
 const COMPLETION_LEAVE_MS = 620;
 const COMPLETION_TOTAL_MS = 900;
@@ -503,12 +503,12 @@ function renderSheet(sheet, index) {
   }
 }
 
-function sheetShell(index, { title, body, footer = '', form = null }) {
+function sheetShell(index, { title, body, footer = '', form = null, className = '' }) {
   const tag = form ? 'form' : 'div';
   const attrs = form ? ` data-sheet-form="${form}" novalidate` : '';
   return `<div class="sheet-layer" style="z-index:${100 + index}" data-sheet-layer="${index}">
     <div class="scrim" data-action="close-sheet" data-layer="${index}"></div>
-    <${tag} class="sheet"${attrs} role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}">
+    <${tag} class="sheet ${className}"${attrs} role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}">
       <div class="sheet-grab" aria-hidden="true"></div>
       <header class="sheet-head">
         <h2>${escapeHtml(title)}</h2>
@@ -528,55 +528,71 @@ function renderTaskSheet(sheet, index) {
   const title = task ? 'Editar Tarea' : 'Nueva Tarea';
   const dateText = draft.dueDate ? formatLongDate(draft.dueDate) : 'Sin Fecha';
   const body = `
-    <label class="field">
-      <span class="field-label">Título</span>
-      <input class="input" name="title" data-autofocus value="${escapeHtml(draft.title)}" maxlength="120" autocomplete="off" autocapitalize="sentences" enterkeyhint="next" placeholder="Comprar filtros">
-    </label>
-    <label class="field">
-      <span class="field-label">Descripción <span class="optional">Opcional</span></span>
-      <textarea class="input textarea" name="description" maxlength="2000" rows="3" autocapitalize="sentences" placeholder="Un detalle que no querés olvidar">${escapeHtml(draft.description)}</textarea>
-    </label>
-    <div class="field">
-      <span class="field-label">Prioridad</span>
-      <div class="option-row">${priorityOptions('set-task-priority', draft.priority)}</div>
-    </div>
-    <div class="field">
-      <span class="field-label">Fecha <span class="optional">Opcional</span></span>
-      <div class="date-row">
-        <span class="date-text ${draft.dueDate ? '' : 'muted'}">${icon('calendar', 'tiny')}${escapeHtml(dateText)}</span>
-        ${draft.dueDate ? `<button type="button" class="icon-button small" data-action="clear-task-date" aria-label="Quitar Fecha">${icon('close', 'tiny')}</button>` : ''}
-        <input class="date-input" type="date" name="dueDate" value="${escapeHtml(draft.dueDate || '')}" aria-label="Elegir Fecha">
+    <div class="task-form">
+      <div class="task-form-main">
+        <label class="field field-title">
+          <span class="field-label">Título</span>
+          <input class="input" name="title" data-autofocus value="${escapeHtml(draft.title)}" maxlength="120" autocomplete="off" autocapitalize="sentences" enterkeyhint="next" placeholder="Comprar filtros">
+        </label>
+        <label class="field field-description">
+          <span class="field-label">Descripción <span class="optional">Opcional</span></span>
+          <textarea class="input textarea" name="description" maxlength="2000" rows="3" autocapitalize="sentences" placeholder="Un detalle que no querés olvidar">${escapeHtml(draft.description)}</textarea>
+        </label>
+        <div class="field field-location" data-location-field>
+          <span class="field-label">Ubicación <span class="optional">Opcional</span></span>
+          <input class="input" name="location" data-location-input value="${escapeHtml(draft.location || '')}" maxlength="200" autocomplete="off" autocapitalize="sentences" placeholder="Casa, oficina, una dirección" aria-autocomplete="list">
+          <div class="location-suggestions" data-location-suggestions hidden></div>
+          <div class="location-map" data-location-map></div>
+        </div>
       </div>
-    </div>
-    <div class="field">
-      <span class="field-label">Proyecto</span>
-      <button type="button" class="selector-row" data-action="open-task-project">
-        <span class="selector-icon">${icon('layers', 'small-icon')}</span>
-        <span class="selector-main"><span class="selector-value">${escapeHtml(project ? project.title : 'Elegir Proyecto')}</span></span>
-        ${icon('chevron-right', 'chevron muted')}
-      </button>
-      ${task ? '<p class="help">Podés moverla a otro proyecto sin recrearla.</p>' : ''}
-    </div>
-    <div class="field">
-      <span class="field-label">Depende De <span class="optional">Opcional</span></span>
-      <button type="button" class="selector-row" data-action="open-task-dependency">
-        <span class="selector-icon">${icon('lock', 'small-icon')}</span>
-        <span class="selector-main"><span class="selector-value">${escapeHtml(dependency ? `«${dependency.title}»` : 'Sin Dependencia')}</span>${dependency ? `<span class="selector-sub">${escapeHtml(projectPathFor(dependency.projectId))}</span>` : ''}</span>
-        ${icon('chevron-right', 'chevron muted')}
-      </button>
-      <p class="help">La tarea queda bloqueada hasta que completes la elegida. Puede ser de cualquier proyecto o lista.</p>
-    </div>
-    <div class="field" data-location-field>
-      <span class="field-label">Ubicación <span class="optional">Opcional</span></span>
-      <input class="input" name="location" data-location-input value="${escapeHtml(draft.location || '')}" maxlength="200" autocomplete="off" autocapitalize="sentences" placeholder="Casa, oficina, una dirección" aria-autocomplete="list">
-      <div class="location-suggestions" data-location-suggestions hidden></div>
-      <div class="location-map" data-location-map></div>
+      <div class="task-form-aside">
+        <div class="field field-priority">
+          <span class="field-label">Prioridad</span>
+          <div class="option-row task-priority-chips">${priorityOptions('set-task-priority', draft.priority)}</div>
+          <div class="select-wrap task-priority-select">
+            <select class="input select-input" data-task-priority aria-label="Prioridad">${prioritySelectOptions(draft.priority)}</select>
+            ${icon('chevron-down', 'chevron muted')}
+          </div>
+        </div>
+        <div class="field field-date">
+          <span class="field-label">Fecha <span class="optional">Opcional</span></span>
+          <div class="date-row">
+            <span class="date-text ${draft.dueDate ? '' : 'muted'}">${icon('calendar', 'tiny')}${escapeHtml(dateText)}</span>
+            ${draft.dueDate ? `<button type="button" class="icon-button small" data-action="clear-task-date" aria-label="Quitar Fecha">${icon('close', 'tiny')}</button>` : ''}
+            <input class="date-input" type="date" name="dueDate" value="${escapeHtml(draft.dueDate || '')}" aria-label="Elegir Fecha">
+          </div>
+        </div>
+        <div class="field field-project">
+          <span class="field-label">Proyecto</span>
+          <button type="button" class="selector-row" data-action="open-task-project">
+            <span class="selector-icon">${icon('layers', 'small-icon')}</span>
+            <span class="selector-main"><span class="selector-value">${escapeHtml(project ? project.title : 'Elegir Proyecto')}</span></span>
+            ${icon('chevron-right', 'chevron muted')}
+          </button>
+          ${task ? '<p class="help">Podés moverla a otro proyecto sin recrearla.</p>' : ''}
+        </div>
+        <div class="field field-dependency">
+          <span class="field-label">Depende De <span class="optional">Opcional</span></span>
+          <button type="button" class="selector-row" data-action="open-task-dependency">
+            <span class="selector-icon">${icon('lock', 'small-icon')}</span>
+            <span class="selector-main"><span class="selector-value">${escapeHtml(dependency ? `«${dependency.title}»` : 'Sin Dependencia')}</span>${dependency ? `<span class="selector-sub">${escapeHtml(projectPathFor(dependency.projectId))}</span>` : ''}</span>
+            ${icon('chevron-right', 'chevron muted')}
+          </button>
+          <p class="help">La tarea queda bloqueada hasta que completes la elegida. Puede ser de cualquier proyecto o lista.</p>
+        </div>
+      </div>
     </div>
     ${sheet.error ? `<p class="form-error" role="alert">${escapeHtml(sheet.error)}</p>` : ''}
   `;
   const footer = `<button type="submit" class="primary-button">Guardar</button>
     ${task ? `<button type="button" class="text-button danger" data-action="request-delete-task">Eliminar</button>` : ''}`;
-  return sheetShell(index, { title, body, footer, form: 'task' });
+  return sheetShell(index, {
+    title,
+    body,
+    footer,
+    form: 'task',
+    className: 'is-task-sheet',
+  });
 }
 
 function renderProjectSheet(sheet, index) {
@@ -910,6 +926,16 @@ function priorityOptions(action, current) {
     .join('');
 }
 
+/** La misma prioridad, como desplegable para la hoja ancha de escritorio. */
+function prioritySelectOptions(current) {
+  const options = [{ value: '', label: 'Sin Prioridad' }, ...PRIORITIES];
+  return options
+    .map(
+      (option) => `<option value="${escapeHtml(option.value)}" ${(current || '') === option.value ? 'selected' : ''}>${escapeHtml(option.label)}</option>`,
+    )
+    .join('');
+}
+
 // Opciones de pickers
 
 function projectPickerOptions(sheet) {
@@ -1172,6 +1198,14 @@ function onChange(event) {
     }
     return;
   }
+  if (target.matches('[data-task-priority]')) {
+    const sheet = sheets[sheets.length - 1];
+    if (sheet && sheet.type === 'task') {
+      sheet.draft.priority = target.value || null;
+      if (sheet.error) sheet.error = null;
+    }
+    return;
+  }
   if (target.matches('[data-action="item-done-field"]')) {
     const sheet = sheets[sheets.length - 1];
     if (sheet && sheet.type === 'item') sheet.draft.done = target.checked;
@@ -1395,6 +1429,9 @@ function runShortcut(action) {
     case 'save.task':
       if (sheets.length) saveSheetForm(sheets[sheets.length - 1].type);
       return;
+    case 'edit':
+      editCurrent();
+      return;
     case 'new.list':
       openListSheet(null, null);
       return;
@@ -1433,6 +1470,33 @@ function runShortcut(action) {
 }
 
 // Acciones
+
+function editCurrent() {
+  const selected = data.tasks.filter((task) => ui.selectedTasks.has(task.id));
+  if (selected.length > 1) {
+    showToast('Elegí una sola tarea para editarla.');
+    return;
+  }
+  if (selected.length === 1) {
+    ui.selectedTasks.clear();
+    render({ preserveScroll: true });
+    openTaskSheet(selected[0].id);
+    return;
+  }
+  if (route.name === 'project' && findProject(route.id)) {
+    openProjectSheet(route.id, null);
+    return;
+  }
+  if (route.name === 'list' && findList(route.id)) {
+    openListSheet(route.id, null);
+    return;
+  }
+  showToast(
+    route.name === 'pending'
+      ? 'Elegí una tarea para editarla.'
+      : 'No hay nada para editar acá.',
+  );
+}
 
 function handleAction(action, element, event) {
   const id = element.dataset.id || null;

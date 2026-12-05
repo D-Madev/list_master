@@ -126,6 +126,8 @@ fun SelectorRow(
     modifier: Modifier = Modifier,
     valueColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
     leading: @Composable (() -> Unit)? = null,
+    trailing: @Composable (() -> Unit)? = null,
+    showChevron: Boolean = true,
 ) {
     Row(
         modifier = modifier
@@ -162,7 +164,8 @@ fun SelectorRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1.2f),
         )
-        if (onClick != null) {
+        trailing?.invoke()
+        if (onClick != null && showChevron) {
             Icon(
                 imageVector = Icons.Outlined.KeyboardArrowRight,
                 contentDescription = null,

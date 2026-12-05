@@ -2,6 +2,7 @@ package ar.matias.listmaster.data
 
 import ar.matias.listmaster.domain.ListTree
 import ar.matias.listmaster.domain.ProjectTree
+import ar.matias.listmaster.domain.TaskDependencies
 import ar.matias.listmaster.domain.model.AppData
 import ar.matias.listmaster.domain.model.ListItem
 import ar.matias.listmaster.domain.model.MAX_DESCRIPTION_LENGTH
@@ -64,6 +65,9 @@ object BackupCodec {
                     addProperty("proyecto_padre", project.parentId)
                     addProperty("prioridad", project.priority?.storedValue)
                     addProperty("icono", project.icon)
+                    if (project.description.isNotEmpty()) {
+                        addProperty("descripcion", project.description)
+                    }
                     addProperty("creado", project.createdAt.toString())
                     addProperty("actualizado", project.updatedAt.toString())
                 })
@@ -81,6 +85,7 @@ object BackupCodec {
                     if (task.description.isNotEmpty()) addProperty("descripcion", task.description)
                     if (task.priority != null) addProperty("prioridad", task.priority.storedValue)
                     if (task.location.isNotEmpty()) addProperty("ubicacion", task.location)
+                    if (task.dependsOn != null) addProperty("depende_de", task.dependsOn)
                     addProperty("creado", task.createdAt.toString())
                     addProperty("actualizado", task.updatedAt.toString())
                 })
@@ -168,6 +173,18 @@ object BackupCodec {
         val tasks = obj.requireArray("tareas").mapIndexed { index, element ->
             parseTask(element, index, ids, projectIds)
         }
+        val taskIds = tasks.map { it.id }.toSet()
+        tasks.forEach { task ->
+            val dependencyId = task.dependsOn ?: return@forEach
+            if (dependencyId !in taskIds) {
+                throw BackupException(
+                    "La tarea «${task.title}» depende de una tarea que no existe.",
+                )
+            }
+            if (TaskDependencies.wouldCreateCycle(task.id, dependencyId, tasks)) {
+                throw BackupException("La tarea «${task.title}» tiene una dependencia circular.")
+            }
+        }
 
         val lists = obj.requireArray("listas").mapIndexed { index, element ->
             parseList(element, index, ids, projectIds)
@@ -223,6 +240,10 @@ object BackupCodec {
                 throw BackupException("El proyecto «$title» tiene un ícono demasiado largo.")
             }
         }
+        val description = obj.optionalString("descripcion")?.trim().orEmpty()
+        if (description.length > MAX_DESCRIPTION_LENGTH) {
+            throw BackupException("El proyecto «$title» tiene un objetivo demasiado largo.")
+        }
         val createdAt = obj.requireInstant("creado", "proyecto «$title»")
         val updatedAt = obj.optionalInstant("actualizado") ?: createdAt
         return Project(
@@ -236,6 +257,7 @@ object BackupCodec {
             createdAt = createdAt,
             updatedAt = updatedAt,
             icon = icon,
+            description = description,
         )
     }
 
@@ -274,6 +296,9 @@ object BackupCodec {
         if (location.length > MAX_LOCATION_LENGTH) {
             throw BackupException("La tarea «$title» tiene una ubicación demasiado larga.")
         }
+        val dependsOn = obj.optionalString("depende_de")?.also { value ->
+            validateUuid(value, "tarea «$title»")
+        }
         val createdAt = obj.requireInstant("creado", "tarea «$title»")
         val updatedAt = obj.optionalInstant("actualizado") ?: createdAt
         return Task(
@@ -287,6 +312,7 @@ object BackupCodec {
             description = description,
             priority = priority,
             location = location,
+            dependsOn = dependsOn,
         )
     }
 

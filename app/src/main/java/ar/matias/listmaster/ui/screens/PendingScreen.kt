@@ -56,10 +56,12 @@ import ar.matias.listmaster.R
 import ar.matias.listmaster.domain.PendingGroup
 import ar.matias.listmaster.domain.PendingTasks
 import ar.matias.listmaster.domain.ProjectTree
+import ar.matias.listmaster.domain.TaskDependencies
 import ar.matias.listmaster.domain.model.Priority
 import ar.matias.listmaster.domain.model.Project
 import ar.matias.listmaster.domain.model.ProjectStatus
 import ar.matias.listmaster.domain.model.Task
+import ar.matias.listmaster.ui.components.BlockedTaskCheck
 import ar.matias.listmaster.ui.components.CenteredEmpty
 import ar.matias.listmaster.ui.components.CompletableText
 import ar.matias.listmaster.ui.components.ProjectIcon
@@ -87,8 +89,8 @@ fun PendingScreen(
     tasks: List<Task>,
     onOpenProject: (String) -> Unit,
     onToggleTask: (Task) -> Unit,
-    onCreateTask: (String, String, LocalDate?, String, Priority?, String) -> Unit,
-    onUpdateTask: (String, String, LocalDate?, String, Priority?, String, String) -> Unit,
+    onCreateTask: (String, String, LocalDate?, String, Priority?, String, String?) -> Unit,
+    onUpdateTask: (String, String, LocalDate?, String, Priority?, String, String, String?) -> Unit,
     onDeleteTask: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -155,11 +157,12 @@ fun PendingScreen(
             items(blocks, key = { it.first().project.id }) { block ->
                 PendingBlock(
                     block = block,
+                    allTasks = tasks,
                     addingFor = addingFor,
                     onOpenProject = onOpenProject,
                     onStartAdd = { addingFor = if (addingFor == it) null else it },
                     onAdd = { projectId, title ->
-                        onCreateTask(projectId, title, null, "", null, "")
+                        onCreateTask(projectId, title, null, "", null, "", null)
                         // Se cierra el campo: para otra tarea hay que tocar "+".
                         addingFor = null
                     },
@@ -208,11 +211,20 @@ fun PendingScreen(
         TaskFormSheet(
             task = current.task,
             projects = projects,
+            tasks = tasks,
             initialProjectId = current.projectId,
             onDismiss = { editor = null },
-            onSave = { title, dueDate, description, priority, targetProjectId, location ->
+            onSave = { title, dueDate, description, priority, targetProjectId, location, dependsOn ->
                 if (current.task == null) {
-                    onCreateTask(targetProjectId, title, dueDate, description, priority, location)
+                    onCreateTask(
+                        targetProjectId,
+                        title,
+                        dueDate,
+                        description,
+                        priority,
+                        location,
+                        dependsOn,
+                    )
                 } else {
                     onUpdateTask(
                         current.task.id,
@@ -222,6 +234,7 @@ fun PendingScreen(
                         priority,
                         targetProjectId,
                         location,
+                        dependsOn,
                     )
                 }
                 editor = null
@@ -254,6 +267,7 @@ private fun openProjectsInOrder(projects: List<Project>): List<Pair<Project, Int
 @Composable
 private fun PendingBlock(
     block: List<PendingGroup>,
+    allTasks: List<Task>,
     addingFor: String?,
     onOpenProject: (String) -> Unit,
     onStartAdd: (String) -> Unit,
@@ -333,14 +347,26 @@ private fun PendingBlock(
                     // Mientras la fila sigue visible por la revelación, la tarea
                     // ya está hecha: el check y el tachado se animan antes de
                     // que desaparezca.
-                    TaskCheck(
-                        done = task.done,
-                        contentDescription = stringResource(
-                            if (task.done) R.string.task_done_description else R.string.task_pending_description,
-                            task.title,
-                        ),
-                        onToggle = { onToggleTask(task) },
-                    )
+                    val blockedBy = TaskDependencies.blockedBy(task, allTasks)
+                    if (blockedBy != null) {
+                        BlockedTaskCheck(
+                            dependencyTitle = blockedBy.title,
+                            onBlocked = { onToggleTask(task) },
+                        )
+                    } else {
+                        TaskCheck(
+                            done = task.done,
+                            contentDescription = stringResource(
+                                if (task.done) {
+                                    R.string.task_done_description
+                                } else {
+                                    R.string.task_pending_description
+                                },
+                                task.title,
+                            ),
+                            onToggle = { onToggleTask(task) },
+                        )
+                    }
                     Column(
                         modifier = Modifier
                             .weight(1f)

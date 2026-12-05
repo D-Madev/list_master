@@ -24,6 +24,7 @@ fun ProjectEntity.toDomain(): Project? {
         createdAt = Instant.parse(createdAt),
         updatedAt = Instant.parse(updatedAt),
         icon = icon,
+        description = description.orEmpty(),
     )
 }
 
@@ -36,6 +37,7 @@ fun Project.toEntity(): ProjectEntity = ProjectEntity(
     createdAt = createdAt.toString(),
     updatedAt = updatedAt.toString(),
     icon = icon,
+    description = description.ifEmpty { null },
 )
 
 fun TaskEntity.toDomain(): Task = Task(
@@ -49,6 +51,7 @@ fun TaskEntity.toDomain(): Task = Task(
     description = description.orEmpty(),
     priority = priority?.let(Priority::fromStored),
     location = location.orEmpty(),
+    dependsOn = dependsOn,
 )
 
 fun Task.toEntity(): TaskEntity = TaskEntity(
@@ -62,6 +65,7 @@ fun Task.toEntity(): TaskEntity = TaskEntity(
     description = description.ifEmpty { null },
     priority = priority?.storedValue,
     location = location.ifEmpty { null },
+    dependsOn = dependsOn,
 )
 
 fun ListEntity.toDomain(items: List<ListItemEntity>): TaskList = TaskList(

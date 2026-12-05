@@ -21,6 +21,7 @@ class BackupCodecTest {
     private val projectId = "550e8400-e29b-41d4-a716-446655440000"
     private val childId = "6ba7b810-9dad-41d1-80b4-00c04fd430c8"
     private val taskId = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+    private val otherTaskId = "f47ac10b-58cc-4372-a567-0e02b2c3d479"
     private val listId = "9b2f4c1e-3a6d-4b8e-9f21-5c7d0a1b2e3f"
     private val itemId = "c1a2b3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
 
@@ -35,6 +36,7 @@ class BackupCodecTest {
                 createdAt = base,
                 updatedAt = base.plusSeconds(60),
                 icon = "star",
+                description = "Rediseñar el sitio de la marca",
             ),
             Project(
                 id = childId,
@@ -140,6 +142,7 @@ class BackupCodecTest {
         assertTrue(text.contains("\"proyectos\""))
         assertTrue(text.contains("\"proyecto_padre\""))
         assertTrue(text.contains("\"prioridad\": \"Alta\""))
+        assertTrue(text.contains("\"descripcion\": \"Rediseñar el sitio de la marca\""))
         assertTrue(text.contains("\"ubicacion\": \"Estudio\""))
         assertTrue(text.contains("\"tareas\""))
         assertTrue(text.contains("\"hecha\": true"))
@@ -435,6 +438,48 @@ class BackupCodecTest {
         assertEquals(2, decoded.projects.size)
         assertEquals(1, decoded.tasks.size)
         assertEquals(1, decoded.lists.size)
+    }
+
+    @Test
+    fun `conserva la dependencia entre tareas`() {
+        val data = sampleData()
+        val withDependency = data.copy(
+            tasks = data.tasks + Task(
+                id = otherTaskId,
+                title = "Aprobar la paleta",
+                done = false,
+                projectId = projectId,
+                dueDate = null,
+                createdAt = base.plusSeconds(80),
+                updatedAt = base.plusSeconds(90),
+                dependsOn = taskId,
+            ),
+        )
+        val decoded = decode(BackupCodec.encode(withDependency, base))
+        assertEquals(taskId, decoded.tasks.single { it.id == otherTaskId }.dependsOn)
+    }
+
+    @Test
+    fun `rechaza una dependencia que no existe`() {
+        val tasks = """
+            {"id":"$taskId","titulo":"A","hecha":false,"proyecto_id":"$projectId",
+             "depende_de":"$otherTaskId",
+             "creado":"2026-10-21T09:00:00Z","actualizado":"2026-10-21T09:00:00Z"}
+        """.trimIndent()
+        expectFailure(validJson(tasks = tasks, lists = ""), "no existe")
+    }
+
+    @Test
+    fun `rechaza dependencias circulares`() {
+        val tasks = """
+            {"id":"$taskId","titulo":"A","hecha":false,"proyecto_id":"$projectId",
+             "depende_de":"$otherTaskId",
+             "creado":"2026-10-21T09:00:00Z","actualizado":"2026-10-21T09:00:00Z"},
+            {"id":"$otherTaskId","titulo":"B","hecha":false,"proyecto_id":"$projectId",
+             "depende_de":"$taskId",
+             "creado":"2026-10-21T09:01:00Z","actualizado":"2026-10-21T09:01:00Z"}
+        """.trimIndent()
+        expectFailure(validJson(tasks = tasks, lists = ""), "circular")
     }
 
     private fun baseOf(value: String): Instant = Instant.parse(value)

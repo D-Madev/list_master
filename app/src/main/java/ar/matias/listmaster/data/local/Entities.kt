@@ -27,6 +27,7 @@ data class ProjectEntity(
     @ColumnInfo(name = "created_at") val createdAt: String,
     @ColumnInfo(name = "updated_at") val updatedAt: String,
     val icon: String? = null,
+    val description: String? = null,
 )
 
 @Entity(
@@ -52,6 +53,7 @@ data class TaskEntity(
     val description: String? = null,
     val priority: String? = null,
     val location: String? = null,
+    @ColumnInfo(name = "depends_on") val dependsOn: String? = null,
 )
 
 @Entity(

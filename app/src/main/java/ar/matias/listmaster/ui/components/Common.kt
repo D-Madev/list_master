@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -538,6 +539,35 @@ fun TaskCheck(
                 )
             }
         }
+    }
+}
+
+/**
+ * Check bloqueado: la tarea no se puede completar hasta que la dependencia
+ * esté hecha. Al tocarlo se avisa cuál es la tarea que falta.
+ */
+@Composable
+fun BlockedTaskCheck(
+    dependencyTitle: String,
+    onBlocked: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier
+            .size(20.dp)
+            .clip(CircleShape)
+            .background(scheme.surfaceVariant.copy(alpha = 0.6f))
+            .border(1.5.dp, scheme.outline, CircleShape)
+            .clickable(onClick = onBlocked),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Lock,
+            contentDescription = stringResource(R.string.task_blocked_description, dependencyTitle),
+            modifier = Modifier.size(12.dp),
+            tint = scheme.onSurfaceVariant,
+        )
     }
 }
 

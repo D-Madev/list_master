@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import ar.matias.listmaster.R
 import ar.matias.listmaster.domain.ProjectTree
+import ar.matias.listmaster.domain.model.MAX_DESCRIPTION_LENGTH
 import ar.matias.listmaster.domain.model.MAX_SUBPROJECT_DEPTH
 import ar.matias.listmaster.domain.model.MAX_TITLE_LENGTH
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -53,12 +54,13 @@ fun ProjectFormScreen(
     parentId: String?,
     projects: List<Project>,
     onBack: () -> Unit,
-    onCreate: (String, String?, ProjectStatus, Priority?, String?) -> Unit,
-    onUpdate: (String, String, ProjectStatus, Priority?, String?, String?) -> Unit,
+    onCreate: (String, String?, ProjectStatus, Priority?, String?, String) -> Unit,
+    onUpdate: (String, String, ProjectStatus, Priority?, String?, String?, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val existing = projectId?.let { id -> projects.firstOrNull { it.id == id } }
     var title by remember(projectId) { mutableStateOf(existing?.title.orEmpty()) }
+    var description by remember(projectId) { mutableStateOf(existing?.description.orEmpty()) }
     var status by remember(projectId) { mutableStateOf(existing?.status ?: ProjectStatus.ACTIVE) }
     var priority by remember(projectId) { mutableStateOf(existing?.priority) }
     var icon by remember(projectId) { mutableStateOf(existing?.icon) }
@@ -83,6 +85,7 @@ fun ProjectFormScreen(
     } else {
         null
     }
+    val descriptionTooLong = description.trim().length > MAX_DESCRIPTION_LENGTH
     val parentTitle = selectedParentId?.let { id -> projects.firstOrNull { it.id == id }?.title }
 
     LaunchedEffect(projectId) {
@@ -127,6 +130,27 @@ fun ProjectFormScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(focusRequester),
+            )
+
+            Spacer(Modifier.height(16.dp))
+            OutlinedTextField(
+                value = description,
+                onValueChange = { description = it },
+                label = { Text(stringResource(R.string.project_objective_label)) },
+                placeholder = { Text(stringResource(R.string.project_objective_placeholder)) },
+                minLines = 3,
+                maxLines = 8,
+                isError = descriptionTooLong,
+                shape = RoundedCornerShape(14.dp),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                ),
+                supportingText = if (descriptionTooLong) {
+                    { Text(stringResource(R.string.description_too_long)) }
+                } else {
+                    null
+                },
+                modifier = Modifier.fillMaxWidth(),
             )
 
             Spacer(Modifier.height(16.dp))
@@ -175,7 +199,15 @@ fun ProjectFormScreen(
                     when {
                         clean.isEmpty() -> titleError = R.string.title_required
                         clean.length > MAX_TITLE_LENGTH -> titleError = R.string.title_too_long
-                        existing == null -> onCreate(clean, selectedParentId, status, priority, icon)
+                        descriptionTooLong -> Unit
+                        existing == null -> onCreate(
+                            clean,
+                            selectedParentId,
+                            status,
+                            priority,
+                            icon,
+                            description,
+                        )
                         else -> onUpdate(
                             existing.id,
                             clean,
@@ -183,10 +215,11 @@ fun ProjectFormScreen(
                             priority,
                             icon,
                             selectedParentId,
+                            description,
                         )
                     }
                 },
-                enabled = title.isNotBlank() && visibleTitleError == null,
+                enabled = title.isNotBlank() && visibleTitleError == null && !descriptionTooLong,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

@@ -58,6 +58,8 @@ data class Project(
     val updatedAt: Instant,
     /** Clave de un ícono incluido ("star", "bolt"…) o un emoji. Null = predeterminado. */
     val icon: String? = null,
+    /** Para qué existe el proyecto: su objetivo, en texto libre. Opcional. */
+    val description: String = "",
 )
 
 data class Task(
@@ -74,6 +76,11 @@ data class Task(
     val priority: Priority? = null,
     /** Dónde hay que hacerla: casa, oficina, una dirección. Opcional. */
     val location: String = "",
+    /**
+     * Id de otra tarea que tiene que estar hecha antes. Puede ser de cualquier
+     * proyecto o lista; no se permiten ciclos. Null = sin dependencia.
+     */
+    val dependsOn: String? = null,
 )
 
 /** Alta primero, después Media, Baja y sin prioridad; a igual prioridad, la más antigua. */

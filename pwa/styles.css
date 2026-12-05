@@ -2358,6 +2358,118 @@ body:not(.has-nav) .bottom-nav {
   line-height: 1.45;
 }
 
+/* Hoja de tarea: un solo carril en móvil y dos columnas en escritorio. */
+.task-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.task-form-main,
+.task-form-aside {
+  display: contents;
+}
+
+.field-title { order: 1; }
+.field-description { order: 2; }
+.field-priority { order: 3; }
+.field-date { order: 4; }
+.field-project { order: 5; }
+.field-dependency { order: 6; }
+.field-location { order: 7; }
+
+.task-priority-select {
+  display: none;
+}
+
+.select-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.select-input {
+  appearance: none;
+  padding-right: 44px;
+  cursor: pointer;
+}
+
+.select-wrap .chevron {
+  position: absolute;
+  right: 14px;
+  pointer-events: none;
+}
+
+@media (min-width: 900px) and (min-height: 520px) {
+  .sheet.is-task-sheet {
+    width: min(880px, calc(100vw - 96px));
+    max-width: 880px;
+    max-height: min(86dvh, 820px);
+  }
+
+  .sheet.is-task-sheet .sheet-head {
+    padding: 10px 20px 0 28px;
+  }
+
+  .sheet.is-task-sheet .sheet-head h2 {
+    font-size: 24px;
+  }
+
+  .sheet.is-task-sheet .sheet-body {
+    padding: 20px 28px 8px;
+  }
+
+  .sheet.is-task-sheet .sheet-foot {
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 14px 28px 18px;
+  }
+
+  .sheet.is-task-sheet .primary-button {
+    min-width: 168px;
+  }
+
+  .sheet.is-task-sheet .text-button {
+    padding: 0 10px;
+  }
+
+  .task-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    gap: 0 32px;
+    align-items: start;
+  }
+
+  .task-form-main,
+  .task-form-aside {
+    display: block;
+    min-width: 0;
+  }
+
+  .task-form .field {
+    margin-bottom: 20px;
+  }
+
+  .task-form .field-label {
+    margin-bottom: 7px;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .field-description textarea {
+    min-height: 150px;
+  }
+
+  .task-priority-chips {
+    display: none;
+  }
+
+  .task-priority-select {
+    display: block;
+  }
+}
+
 .form-error {
   margin: 0 0 12px;
   padding: 10px 12px;

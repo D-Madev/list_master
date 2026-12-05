@@ -205,7 +205,7 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                             showDoneTasks = showDoneTasks,
                             onShowDoneTasksChange = viewModel::setShowDoneTasks,
                             onToggleTask = { task -> viewModel.setTaskDone(task.id, !task.done) },
-                            onCreateTask = { projectId, title, dueDate, description, priority, location ->
+                            onCreateTask = { projectId, title, dueDate, description, priority, location, dependsOn ->
                                 viewModel.createTask(
                                     projectId,
                                     title,
@@ -213,9 +213,10 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                                     description,
                                     priority,
                                     location,
+                                    dependsOn,
                                 )
                             },
-                            onUpdateTask = { id, title, dueDate, description, priority, projectId, location ->
+                            onUpdateTask = { id, title, dueDate, description, priority, projectId, location, dependsOn ->
                                 viewModel.updateTask(
                                     id,
                                     title,
@@ -224,6 +225,7 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                                     priority,
                                     projectId,
                                     location,
+                                    dependsOn,
                                 )
                             },
                             onDeleteTask = viewModel::deleteTask,
@@ -235,7 +237,7 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                             tasks = data.tasks,
                             onOpenProject = viewModel::openProject,
                             onToggleTask = { task -> viewModel.setTaskDone(task.id, !task.done) },
-                            onCreateTask = { projectId, title, dueDate, description, priority, location ->
+                            onCreateTask = { projectId, title, dueDate, description, priority, location, dependsOn ->
                                 viewModel.createTask(
                                     projectId,
                                     title,
@@ -243,9 +245,10 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                                     description,
                                     priority,
                                     location,
+                                    dependsOn,
                                 )
                             },
-                            onUpdateTask = { id, title, dueDate, description, priority, projectId, location ->
+                            onUpdateTask = { id, title, dueDate, description, priority, projectId, location, dependsOn ->
                                 viewModel.updateTask(
                                     id,
                                     title,
@@ -254,6 +257,7 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                                     priority,
                                     projectId,
                                     location,
+                                    dependsOn,
                                 )
                             },
                             onDeleteTask = viewModel::deleteTask,
@@ -296,7 +300,7 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                             showDoneTasks = showDoneTasks,
                             onShowDoneTasksChange = viewModel::setShowDoneTasks,
                             onToggleTask = { task -> viewModel.setTaskDone(task.id, !task.done) },
-                            onCreateTask = { projectId, title, dueDate, description, priority, location ->
+                            onCreateTask = { projectId, title, dueDate, description, priority, location, dependsOn ->
                                 viewModel.createTask(
                                     projectId,
                                     title,
@@ -304,9 +308,10 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                                     description,
                                     priority,
                                     location,
+                                    dependsOn,
                                 )
                             },
-                            onUpdateTask = { id, title, dueDate, description, priority, projectId, location ->
+                            onUpdateTask = { id, title, dueDate, description, priority, projectId, location, dependsOn ->
                                 viewModel.updateTask(
                                     id,
                                     title,
@@ -315,6 +320,7 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                                     priority,
                                     projectId,
                                     location,
+                                    dependsOn,
                                 )
                             },
                             onDeleteTask = viewModel::deleteTask,
@@ -326,11 +332,26 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                             parentId = current.parentId,
                             projects = data.projects,
                             onBack = viewModel::back,
-                            onCreate = { title, parentId, status, priority, icon ->
-                                viewModel.createProject(title, parentId, status, priority, icon)
+                            onCreate = { title, parentId, status, priority, icon, description ->
+                                viewModel.createProject(
+                                    title,
+                                    parentId,
+                                    status,
+                                    priority,
+                                    icon,
+                                    description,
+                                )
                             },
-                            onUpdate = { id, title, status, priority, icon, newParentId ->
-                                viewModel.updateProject(id, title, status, priority, icon, newParentId)
+                            onUpdate = { id, title, status, priority, icon, newParentId, description ->
+                                viewModel.updateProject(
+                                    id,
+                                    title,
+                                    status,
+                                    priority,
+                                    icon,
+                                    newParentId,
+                                    description,
+                                )
                             },
                             modifier = contentModifier,
                         )

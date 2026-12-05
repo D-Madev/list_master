@@ -248,6 +248,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         status: ProjectStatus,
         priority: Priority?,
         icon: String?,
+        description: String = "",
     ) {
         action {
             repository.createProject(
@@ -256,6 +257,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 status = status,
                 priority = priority,
                 icon = icon,
+                description = description,
             )
             navigation.pop()
         }
@@ -268,11 +270,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         priority: Priority?,
         icon: String?,
         newParentId: String? = null,
+        description: String = "",
     ) {
         action {
             val currentParentId = data.value.projects.firstOrNull { it.id == id }?.parentId
             if (currentParentId != newParentId) repository.moveProject(id, newParentId)
-            repository.updateProject(id, title, status, priority, icon)
+            repository.updateProject(id, title, status, priority, icon, description)
             navigation.pop()
         }
     }
@@ -301,10 +304,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         description: String = "",
         priority: Priority? = null,
         location: String = "",
+        dependsOn: String? = null,
         onSaved: () -> Unit = {},
     ) {
         action {
-            repository.createTask(projectId, title, dueDate, description, priority, location)
+            repository.createTask(
+                projectId,
+                title,
+                dueDate,
+                description,
+                priority,
+                location,
+                dependsOn,
+            )
             onSaved()
         }
     }
@@ -317,10 +329,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         priority: Priority? = null,
         newProjectId: String? = null,
         location: String = "",
+        dependsOn: String? = null,
         onSaved: () -> Unit = {},
     ) {
         action {
-            repository.updateTask(id, title, dueDate, description, priority, newProjectId, location)
+            repository.updateTask(
+                id,
+                title,
+                dueDate,
+                description,
+                priority,
+                newProjectId,
+                location,
+                dependsOn,
+            )
             onSaved()
         }
     }

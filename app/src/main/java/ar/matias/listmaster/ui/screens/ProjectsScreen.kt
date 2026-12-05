@@ -83,8 +83,8 @@ fun ProjectsScreen(
     showDoneTasks: Boolean,
     onShowDoneTasksChange: (Boolean) -> Unit,
     onToggleTask: (Task) -> Unit,
-    onCreateTask: (String, String, LocalDate?, String, Priority?, String) -> Unit,
-    onUpdateTask: (String, String, LocalDate?, String, Priority?, String, String) -> Unit,
+    onCreateTask: (String, String, LocalDate?, String, Priority?, String, String?) -> Unit,
+    onUpdateTask: (String, String, LocalDate?, String, Priority?, String, String, String?) -> Unit,
     onDeleteTask: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -399,11 +399,20 @@ fun ProjectsScreen(
         TaskFormSheet(
             task = editor.task,
             projects = projects,
+            tasks = tasks,
             initialProjectId = editor.projectId,
             onDismiss = { taskEditor = null },
-            onSave = { title, dueDate, description, priority, targetProjectId, location ->
+            onSave = { title, dueDate, description, priority, targetProjectId, location, dependsOn ->
                 if (editor.task == null) {
-                    onCreateTask(targetProjectId, title, dueDate, description, priority, location)
+                    onCreateTask(
+                        targetProjectId,
+                        title,
+                        dueDate,
+                        description,
+                        priority,
+                        location,
+                        dependsOn,
+                    )
                 } else {
                     onUpdateTask(
                         editor.task.id,
@@ -413,6 +422,7 @@ fun ProjectsScreen(
                         priority,
                         targetProjectId,
                         location,
+                        dependsOn,
                     )
                 }
                 taskEditor = null

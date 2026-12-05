@@ -56,6 +56,9 @@
     <string name="project_change_priority">Cambiar Prioridad</string>
     <string name="project_title_label">Título</string>
     <string name="project_title_placeholder">Diseño Web</string>
+    <string name="project_objective_label">Objetivo</string>
+    <string name="project_objective_placeholder">Para qué existe este proyecto</string>
+    <string name="project_objective_empty">Agregar un objetivo…</string>
     <string name="project_status_label">Estado</string>
     <string name="project_priority_label">Prioridad</string>
     <string name="project_parent_label">Proyecto Padre</string>
@@ -157,6 +160,13 @@
     <string name="task_project_pick_title">Elegí el Proyecto</string>
     <string name="task_project_move_title">Mover a un Proyecto</string>
     <string name="task_project_move_help">La tarea se mueve con su fecha, prioridad y descripción.</string>
+    <string name="task_dependency_label">Depende De</string>
+    <string name="task_dependency_none">Sin Dependencia</string>
+    <string name="task_dependency_pick_title">Depende De</string>
+    <string name="task_dependency_search">Buscar tarea o proyecto</string>
+    <string name="task_dependency_empty">No hay otras tareas disponibles.</string>
+    <string name="task_dependency_no_results">No hay tareas que coincidan con la búsqueda.</string>
+    <string name="task_blocked_description">Bloqueada hasta completar %1$s</string>
 
     <string name="lists_title">Mis Listas</string>
     <string name="lists_empty_title">Todavía no tenés listas.</string>

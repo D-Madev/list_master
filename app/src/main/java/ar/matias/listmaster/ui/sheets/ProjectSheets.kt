@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ar.matias.listmaster.R
 import ar.matias.listmaster.domain.ProjectTree
+import ar.matias.listmaster.domain.TaskDependencies
 import ar.matias.listmaster.domain.model.MAX_DESCRIPTION_LENGTH
 import ar.matias.listmaster.domain.model.MAX_ICON_LENGTH
 import ar.matias.listmaster.domain.model.MAX_LOCATION_LENGTH
@@ -356,9 +358,10 @@ fun DeleteProjectDialog(
 fun TaskFormSheet(
     task: Task?,
     projects: List<Project>,
+    tasks: List<Task>,
     initialProjectId: String,
     onDismiss: () -> Unit,
-    onSave: (String, LocalDate?, String, Priority?, String, String) -> Unit,
+    onSave: (String, LocalDate?, String, Priority?, String, String, String?) -> Unit,
     onDelete: (() -> Unit)? = null,
 ) {
     var priority by remember(task?.id) { mutableStateOf(task?.priority) }
@@ -366,11 +369,13 @@ fun TaskFormSheet(
     var description by remember(task?.id) { mutableStateOf(task?.description.orEmpty()) }
     var location by remember(task?.id) { mutableStateOf(task?.location.orEmpty()) }
     var dueDate by remember(task?.id) { mutableStateOf(task?.dueDate) }
+    var dependsOn by remember(task?.id) { mutableStateOf(task?.dependsOn) }
     var selectedProjectId by remember(task?.id, initialProjectId) {
         mutableStateOf(task?.projectId ?: initialProjectId)
     }
     var showDatePicker by remember { mutableStateOf(false) }
     var showProjectPicker by remember { mutableStateOf(false) }
+    var showDependencyPicker by remember { mutableStateOf(false) }
     var showError by remember { mutableStateOf(false) }
     var placeResults by remember(task?.id) { mutableStateOf<List<PlaceSuggestion>>(emptyList()) }
     var selectedPlace by remember(task?.id) { mutableStateOf<PlaceSuggestion?>(null) }
@@ -381,6 +386,7 @@ fun TaskFormSheet(
     val locationTooLong = location.trim().length > MAX_LOCATION_LENGTH
     val extended = LocalExtendedColors.current
     val selectedProject = projects.firstOrNull { it.id == selectedProjectId }
+    val selectedDependency = dependsOn?.let { id -> tasks.firstOrNull { it.id == id } }
 
     // Al abrir una tarea que ya tiene ubicación, se busca una sola vez para
     // poder mostrar el mapa sin esperar a que el usuario escriba.
@@ -489,45 +495,66 @@ fun TaskFormSheet(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clickable { showDatePicker = true }
-                    .padding(horizontal = 4.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.DateRange,
-                    contentDescription = stringResource(R.string.cd_calendar),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = dueDate?.formatLong() ?: stringResource(R.string.task_no_date),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (dueDate == null) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                if (dueDate != null) {
-                    IconButton(onClick = { dueDate = null }) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = stringResource(R.string.action_clear_date),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            // Fecha y proyecto comparten la misma fila e icono de 20 dp: antes
+            // la fecha usaba un icono de 24 dp y quedaba desalineada.
+            SelectorRow(
+                iconRes = R.drawable.ic_layers,
+                label = stringResource(R.string.task_date_label),
+                value = dueDate?.formatLong() ?: stringResource(R.string.task_no_date),
+                valueColor = if (dueDate == null) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                onClick = { showDatePicker = true },
+                leading = {
+                    Icon(
+                        imageVector = Icons.Outlined.DateRange,
+                        contentDescription = stringResource(R.string.cd_calendar),
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                trailing = if (dueDate != null) {
+                    {
+                        IconButton(onClick = { dueDate = null }) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = stringResource(R.string.action_clear_date),
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
-                }
-            }
+                } else {
+                    null
+                },
+            )
             SelectorRow(
                 iconRes = R.drawable.ic_layers,
                 label = stringResource(R.string.task_project_label),
                 value = selectedProject?.title ?: stringResource(R.string.pending_no_project),
                 onClick = { showProjectPicker = true },
+            )
+            SelectorRow(
+                iconRes = R.drawable.ic_layers,
+                label = stringResource(R.string.task_dependency_label),
+                value = selectedDependency?.title
+                    ?: stringResource(R.string.task_dependency_none),
+                valueColor = if (selectedDependency == null) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                onClick = { showDependencyPicker = true },
+                leading = {
+                    Icon(
+                        imageVector = Icons.Outlined.Lock,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
             )
             Spacer(Modifier.height(12.dp))
             // La ubicación va debajo del proyecto al que pertenece la tarea.
@@ -618,7 +645,15 @@ fun TaskFormSheet(
                     if (title.isBlank()) {
                         showError = true
                     } else if (!tooLong && !descriptionTooLong && !locationTooLong) {
-                        onSave(title, dueDate, description, priority, selectedProjectId, location)
+                        onSave(
+                            title,
+                            dueDate,
+                            description,
+                            priority,
+                            selectedProjectId,
+                            location,
+                            dependsOn,
+                        )
                     }
                 },
                 enabled = title.isNotBlank() && !tooLong && !descriptionTooLong && !locationTooLong,
@@ -687,6 +722,203 @@ fun TaskFormSheet(
             },
             help = if (task != null) stringResource(R.string.task_project_move_help) else null,
         )
+    }
+
+    if (showDependencyPicker) {
+        TaskDependencyPickerSheet(
+            taskId = task?.id,
+            current = dependsOn,
+            tasks = tasks,
+            projects = projects,
+            onDismiss = { showDependencyPicker = false },
+            onSelect = { selected ->
+                dependsOn = selected
+                showDependencyPicker = false
+            },
+        )
+    }
+}
+
+/**
+ * Busca la tarea de la que va a depender la tarea abierta. Se excluye ella
+ * misma y las que armarían un círculo. La búsqueda mira el título y el camino
+ * del proyecto.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TaskDependencyPickerSheet(
+    taskId: String?,
+    current: String?,
+    tasks: List<Task>,
+    projects: List<Project>,
+    onDismiss: () -> Unit,
+    onSelect: (String?) -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val projectById = remember(projects) { projects.associateBy { it.id } }
+    val order = remember(projects) {
+        val result = mutableMapOf<String, Int>()
+        var index = 0
+        fun visit(parentId: String?) {
+            ProjectTree.childrenOf(parentId, projects).forEach { project ->
+                result[project.id] = index++
+                visit(project.id)
+            }
+        }
+        visit(null)
+        result
+    }
+
+    fun pathOf(projectId: String): String {
+        val names = mutableListOf<String>()
+        val visited = mutableSetOf<String>()
+        var currentProject = projectById[projectId]
+        while (currentProject != null && visited.add(currentProject.id)) {
+            names.add(0, currentProject.title)
+            currentProject = currentProject.parentId?.let { projectById[it] }
+        }
+        return names.joinToString(" › ").ifEmpty { "Proyecto" }
+    }
+
+    val needle = query.trim()
+    val options = remember(taskId, current, tasks, projects, needle) {
+        tasks
+            .asSequence()
+            .filter { it.id != taskId }
+            .filter { !TaskDependencies.wouldCreateCycle(taskId, it.id, tasks) }
+            .map { task -> task to pathOf(task.projectId) }
+            .filter { (task, path) ->
+                needle.isEmpty() ||
+                    task.title.contains(needle, ignoreCase = true) ||
+                    path.contains(needle, ignoreCase = true)
+            }
+            .sortedWith(
+                compareBy<Pair<Task, String>>(
+                    { (task, _) -> order[task.projectId] ?: Int.MAX_VALUE },
+                    { (task, _) -> task.title.lowercase() },
+                ),
+            )
+            .toList()
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.task_dependency_pick_title),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text(stringResource(R.string.task_dependency_search)) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(8.dp))
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 16.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .clickable { onSelect(null) }
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Lock,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = stringResource(R.string.task_dependency_none),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (current == null) {
+                        Icon(
+                            imageVector = Icons.Outlined.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                if (options.isEmpty()) {
+                    Text(
+                        text = stringResource(
+                            if (needle.isEmpty()) {
+                                R.string.task_dependency_empty
+                            } else {
+                                R.string.task_dependency_no_results
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+                    )
+                }
+                options.forEach { (candidate, path) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .clickable { onSelect(candidate.id) }
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                if (candidate.done) R.drawable.ic_status_done else R.drawable.ic_check_list,
+                            ),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = candidate.title,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = path,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (candidate.id == current) {
+                            Icon(
+                                imageVector = Icons.Outlined.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

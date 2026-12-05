@@ -250,6 +250,7 @@ internal fun ProjectCard(
                 when (row) {
                     is DetailRow.TaskItem -> TaskRow(
                         task = row.task,
+                        blockedBy = row.blockedBy,
                         depth = row.depth,
                         isLast = isLast,
                         onToggle = { onToggleTask(row.task) },
@@ -337,6 +338,7 @@ fun TaskRow(
     onToggle: () -> Unit,
     onOpen: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    blockedBy: Task? = null,
     ancestorContinues: List<Boolean> = emptyList(),
     connectorGap: Dp = 0.dp,
 ) {
@@ -354,11 +356,18 @@ fun TaskRow(
         connectorInset = 6.dp,
         connectorGap = connectorGap,
     ) {
-        TaskCheck(
-            done = task.done,
-            contentDescription = contentDescription,
-            onToggle = onToggle,
-        )
+        if (blockedBy != null) {
+            BlockedTaskCheck(
+                dependencyTitle = blockedBy.title,
+                onBlocked = onToggle,
+            )
+        } else {
+            TaskCheck(
+                done = task.done,
+                contentDescription = contentDescription,
+                onToggle = onToggle,
+            )
+        }
         Column(
             modifier = Modifier
                 .weight(1f)

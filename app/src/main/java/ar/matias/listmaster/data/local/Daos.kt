@@ -51,6 +51,14 @@ interface TaskDao {
     @Query("UPDATE tasks SET done = :done, updated_at = :updatedAt WHERE id = :id")
     suspend fun setDone(id: String, done: Boolean, updatedAt: String)
 
+    /** Al borrar una tarea, las que dependían de ella vuelven a estar libres. */
+    @Query("UPDATE tasks SET depends_on = NULL, updated_at = :updatedAt WHERE depends_on = :id")
+    suspend fun clearDependents(id: String, updatedAt: String)
+
+    /** Limpia dependencias huérfanas que hayan quedado por borrados en cascada. */
+    @Query("UPDATE tasks SET depends_on = NULL WHERE depends_on NOT IN (SELECT id FROM tasks)")
+    suspend fun clearOrphanDependencies()
+
     @Query("DELETE FROM tasks WHERE id = :id")
     suspend fun delete(id: String)
 

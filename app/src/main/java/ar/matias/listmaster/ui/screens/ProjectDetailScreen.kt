@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -46,6 +47,7 @@ import ar.matias.listmaster.R
 import ar.matias.listmaster.domain.ProgressCalculator
 import ar.matias.listmaster.domain.ProjectProgress
 import ar.matias.listmaster.domain.ProjectTree
+import ar.matias.listmaster.domain.TaskDependencies
 import ar.matias.listmaster.domain.model.MAX_SUBPROJECT_DEPTH
 import ar.matias.listmaster.domain.model.Priority
 import ar.matias.listmaster.domain.model.Project
@@ -87,6 +89,8 @@ internal sealed interface DetailRow {
     data class TaskItem(
         val task: Task,
         val owner: Project,
+        /** Tarea que todavía bloquea a esta, si la hay. */
+        val blockedBy: Task? = null,
         override val depth: Int,
         override val isLast: Boolean,
         override val ancestorContinues: List<Boolean>,
@@ -117,8 +121,8 @@ fun ProjectDetailScreen(
     showDoneTasks: Boolean,
     onShowDoneTasksChange: (Boolean) -> Unit,
     onToggleTask: (Task) -> Unit,
-    onCreateTask: (String, String, LocalDate?, String, Priority?, String) -> Unit,
-    onUpdateTask: (String, String, LocalDate?, String, Priority?, String, String) -> Unit,
+    onCreateTask: (String, String, LocalDate?, String, Priority?, String, String?) -> Unit,
+    onUpdateTask: (String, String, LocalDate?, String, Priority?, String, String, String?) -> Unit,
     onDeleteTask: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -238,6 +242,34 @@ fun ProjectDetailScreen(
             if (project.status != ProjectStatus.CANCELLED) {
                 item(key = "progress") {
                     ProgressPill(progress = progress)
+                }
+            }
+
+            item(key = "objective") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onEdit(project.id) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.project_objective_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = project.description.ifBlank {
+                            stringResource(R.string.project_objective_empty)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (project.description.isBlank()) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    )
                 }
             }
 
@@ -379,6 +411,7 @@ fun ProjectDetailScreen(
                         ) {
                             TaskRow(
                                 task = row.task,
+                                blockedBy = row.blockedBy,
                                 depth = row.depth,
                                 isLast = row.isLast,
                                 onToggle = {
@@ -501,11 +534,20 @@ fun ProjectDetailScreen(
         TaskFormSheet(
             task = editor.task,
             projects = projects,
+            tasks = tasks,
             initialProjectId = editor.projectId,
             onDismiss = { taskEditor = null },
-            onSave = { title, dueDate, description, priority, targetProjectId, location ->
+            onSave = { title, dueDate, description, priority, targetProjectId, location, dependsOn ->
                 if (editor.task == null) {
-                    onCreateTask(targetProjectId, title, dueDate, description, priority, location)
+                    onCreateTask(
+                        targetProjectId,
+                        title,
+                        dueDate,
+                        description,
+                        priority,
+                        location,
+                        dependsOn,
+                    )
                 } else {
                     onUpdateTask(
                         editor.task.id,
@@ -515,6 +557,7 @@ fun ProjectDetailScreen(
                         priority,
                         targetProjectId,
                         location,
+                        dependsOn,
                     )
                 }
                 taskEditor = null
@@ -565,6 +608,7 @@ internal fun buildDetailRows(
                     DetailRow.TaskItem(
                         task = item,
                         owner = project,
+                        blockedBy = TaskDependencies.blockedBy(item, tasks),
                         depth = depth,
                         isLast = isLast,
                         ancestorContinues = ancestorContinues,

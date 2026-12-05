@@ -14,6 +14,7 @@ export const SHORTCUT_ACTIONS = [
   { id: 'new.list', label: 'Nueva lista', group: 'Crear', fallback: 'Alt+Shift+N' },
   { id: 'new.sublist', label: 'Nueva sublista', group: 'Crear', fallback: 'Alt+L' },
   { id: 'save.task', label: 'Guardar tarea', group: 'Formularios', fallback: 'Mod+Enter' },
+  { id: 'edit', label: 'Editar lo abierto', group: 'Edición', fallback: 'F2' },
   { id: 'expand.all', label: 'Expandir todo', group: 'Vista', fallback: 'Alt+E' },
   { id: 'collapse.all', label: 'Colapsar todo', group: 'Vista', fallback: 'Alt+C' },
   { id: 'select.copy', label: 'Copiar tareas seleccionadas', group: 'Selección', fallback: 'Mod+C' },

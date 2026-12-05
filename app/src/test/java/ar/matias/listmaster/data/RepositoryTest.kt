@@ -232,6 +232,69 @@ class RepositoryTest {
     }
 
     @Test
+    fun `el objetivo del proyecto se guarda y se puede cambiar`() = runBlocking {
+        val id = repository.createProject(
+            "Proyecto",
+            description = "  Rediseñar el sitio  ",
+        )
+        assertEquals("Rediseñar el sitio", repository.snapshot().projects.single().description)
+
+        tick()
+        repository.updateProject(
+            id,
+            "Proyecto",
+            ProjectStatus.ACTIVE,
+            null,
+            description = "Nuevo objetivo",
+        )
+        assertEquals("Nuevo objetivo", repository.snapshot().projects.single().description)
+
+        tick()
+        repository.updateProject(id, "Proyecto", ProjectStatus.ACTIVE, null)
+        assertEquals("", repository.snapshot().projects.single().description)
+    }
+
+    @Test
+    fun `una tarea bloqueada no se puede completar hasta la dependencia`() = runBlocking {
+        val project = repository.createProject("Proyecto")
+        tick()
+        val previous = repository.createTask(project, "Previa", null)
+        tick()
+        val current = repository.createTask(project, "Dependiente", null, dependsOn = previous)
+
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { repository.setTaskDone(current, true) }
+        }
+        assertTrue(error.message.orEmpty().contains("Previa"))
+        assertTrue(repository.snapshot().tasks.single { it.id == current }.done.not())
+
+        tick()
+        repository.setTaskDone(previous, true)
+        tick()
+        repository.setTaskDone(current, true)
+        assertTrue(repository.snapshot().tasks.single { it.id == current }.done)
+    }
+
+    @Test
+    fun `no se puede crear una dependencia circular y borrar libera a las dependientes`() = runBlocking {
+        val project = repository.createProject("Proyecto")
+        tick()
+        val first = repository.createTask(project, "A", null)
+        tick()
+        val second = repository.createTask(project, "B", null, dependsOn = first)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                repository.updateTask(first, "A", null, dependsOn = second)
+            }
+        }
+
+        tick()
+        repository.deleteTask(first)
+        assertNull(repository.snapshot().tasks.single { it.id == second }.dependsOn)
+    }
+
+    @Test
     fun `reemplazar todo deja exactamente los datos importados`() = runBlocking {
         val old = repository.createProject("Viejo")
         tick()

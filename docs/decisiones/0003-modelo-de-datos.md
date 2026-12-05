@@ -25,6 +25,7 @@
 | `estado` | enum | Sí | `Activo`, `Pausa`, `Terminado`, `Cancelado`, `Postergado` |
 | `proyecto_padre` | UUID o `null` | No | `null` = proyecto raíz |
 | `prioridad` | enum o `null` | No | **Propuesta:** `Alta`, `Media`, `Baja`; ver decisión 1 |
+| `descripcion` | texto | No | Objetivo del proyecto, hasta 2000 caracteres; vacío por defecto |
 | `creado` | ISO-8601 UTC | Sí | Para orden estable y export |
 | `actualizado` | ISO-8601 UTC | Sí | Último cambio de la fila del proyecto |
 
@@ -40,6 +41,7 @@
 | `descripcion` | texto | No | Hasta 2000 caracteres; vacío por defecto |
 | `prioridad` | enum o `null` | No | `Alta`, `Media`, `Baja`; ordena dentro del proyecto |
 | `ubicacion` | texto | No | Hasta 200 caracteres; lugar libre (“Ferretería”, “Casa de Ana”) |
+| `depende_de` | UUID o `null` | No | Otra tarea que debe estar hecha primero; sin ciclos |
 | `creado` | ISO-8601 UTC | Sí | Orden estable |
 | `actualizado` | ISO-8601 UTC | Sí | Último cambio |
 
@@ -140,6 +142,7 @@ La exclusión de subárboles cancelados está implementada en `ProgressCalculato
       "estado": "Activo",
       "proyecto_padre": null,
       "prioridad": "Alta",
+      "descripcion": "Rediseñar el sitio de la marca",
       "creado": "2026-10-20T12:15:00Z",
       "actualizado": "2026-10-29T17:30:00Z"
     }
@@ -154,6 +157,7 @@ La exclusión de subárboles cancelados está implementada en `ProgressCalculato
       "descripcion": "Tonos tierra",
       "prioridad": "Alta",
       "ubicacion": "Estudio",
+      "depende_de": null,
       "creado": "2026-10-21T09:00:00Z",
       "actualizado": "2026-10-29T17:30:00Z"
     }
@@ -205,6 +209,7 @@ La exclusión de subárboles cancelados está implementada en `ProgressCalculato
   - `proyecto_padre` existe o es `null`.
   - `proyecto_id` de tareas existe.
   - `proyecto_id` de listas existe o es `null`.
+  - `depende_de` de tareas existe en el mismo archivo y no forma círculos.
   - Sin ciclos.
   - Máximo 3 niveles de subproyectos (profundidad total 4).
   - Títulos no vacíos y dentro del límite.
@@ -259,6 +264,8 @@ La exclusión de subárboles cancelados está implementada en `ProgressCalculato
 | 11 | **Prioridad en tareas** | Agregada en 1.5.0: `prioridad` opcional por tarea, además de la del proyecto; ordena dentro del proyecto y en Pendientes |
 | 22 | **Ubicación de la tarea** | Texto libre opcional (`ubicacion`), hasta 200 caracteres; se muestra en el detalle y viaja en el respaldo |
 | 23 | **Sesión Web** | El celular sirve la PWA y una API mínima por la red local; ver `0004-sesion-web.md` |
+| 24 | **Objetivo del proyecto** | `descripcion` opcional de hasta 2000 caracteres, editable en el formulario y en el detalle |
+| 25 | **Dependencias entre tareas** | `depende_de` opcional, entre tareas de cualquier proyecto o lista; se validan ciclos y la tarea queda bloqueada hasta completar la previa |
 | 12 | **Listas en subproyectos** | Se pueden vincular a cualquier nodo del árbol, no solo a raíces |
 | 13 | **Fechas** | Solo vencimiento (`YYYY-MM-DD`), sin hora, sin recordatorios |
 | 14 | **Tema** | Se guarda con SharedPreferences; claro/oscuro/sistema; sin color dinámico. Se usó SharedPreferences porque `androidx.datastore-preferences` no estaba en la caché local y la regla era no descargar dependencias nuevas |
@@ -274,8 +281,8 @@ La exclusión de subárboles cancelados está implementada en `ProgressCalculato
 
 - Notas de sesiones, volcado de ideas, finanzas, lectura, anillo de tiempo, calendario/agenda.
 - Login, cuenta, nube, sincronización, compartir, analytics.
-- Etiquetas, adjuntos, subtareas de una tarea, dependencias, recordatorios.
-- Búsqueda global, filtros avanzados, papelera, historial de cambios.
+- Etiquetas, adjuntos, subtareas de una tarea, recordatorios.
+- Búsqueda global, filtros avanzados, historial de cambios.
 - Integración con A.R.G.O.S. Solo se deja el formato listo: IDs, timestamps y JSON estable.
 
 Si alguna de estas aparece durante la fase 1, se anota acá y se decide; no se implementa “por si acaso”.

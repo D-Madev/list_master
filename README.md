@@ -6,11 +6,11 @@ Es una app Android propia. Los datos quedan en el celular, sin cuenta ni servido
 
 ## Estado
 
-**Versión 2.5.0.** La app está completa según el alcance acordado:
+**Versión 2.6.0.** La app está completa según el alcance acordado:
 
-- Proyectos con subproyectos hasta tres niveles, estados y prioridad opcional, con ícono propio o emoji.
+- Proyectos con subproyectos hasta tres niveles, estados, prioridad opcional, ícono propio o emoji y un **objetivo** de texto libre para recordar para qué existe.
 - Listado de proyectos y listas en registros compactos que se despliegan en el lugar, con “Expandir Todo” / “Colapsar Todo”.
-- Tareas con fecha opcional, descripción, prioridad y ubicación (solo se ven y editan al abrir la tarea); la ubicación sugiere lugares y muestra un mini-mapa oscuro con internet. Dentro de cada proyecto y en Pendientes las más importantes van arriba.
+- Tareas con fecha opcional, descripción, prioridad, ubicación (solo se ven y editan al abrir la tarea) y **dependencia de otra tarea**: puede ser de cualquier proyecto o lista, no se permiten círculos y la tarea queda bloqueada hasta que la previa esté hecha. La ubicación sugiere lugares y muestra un mini-mapa oscuro con internet. Dentro de cada proyecto y en Pendientes las más importantes van arriba.
 - Una tarea se puede mover a otro proyecto desde su detalle, sin perder título, fecha, descripción, prioridad, ubicación ni estado.
 - Pendientes es la pantalla de inicio.
 - Pestaña **Pendientes**: todas las tareas sin hacer en una sola lista, agrupadas por proyecto y subproyecto; desde ahí se completan, editan, agregan (con “+” por proyecto, una tras otra) y borran. Solo aparecen proyectos **Activos**: pausa, postergados, terminados y cancelados quedan afuera.
@@ -19,7 +19,7 @@ Es una app Android propia. Los datos quedan en el celular, sin cuenta ni servido
 - Proyectos ordenados solos por prioridad (Alta, Media, Baja, sin prioridad) y filtro por estado y prioridad que queda guardado.
 - Los subproyectos se pueden pasar a otro padre, siempre dentro de su mismo proyecto principal.
 - Listas simples, vinculadas o no a un proyecto; las tareas hechas se ocultan con un interruptor y la vista previa muestra primero las pendientes.
-- **PWA de escritorio 2.5.0**: papelera con restauración, atajos configurables (incluido `Ctrl`/`⌘` + `Enter` para guardar), dependencias entre tareas de cualquier proyecto con buscador, objetivo de proyecto multilínea y editable en el lugar, selección múltiple por mantener presionado con barra de acciones, prioridad y estado con desplegable flotante, arrastre entre proyectos, autocompletado de emoji y migas de pan.
+- **PWA de escritorio 2.6.0**: formulario de tarea ancho a dos columnas con prioridad desplegable, atajo `F2` para editar lo abierto, papelera con restauración, atajos configurables (incluido `Ctrl`/`⌘` + `Enter` para guardar), dependencias entre tareas de cualquier proyecto con buscador, objetivo de proyecto multilínea y editable en el lugar, selección múltiple por mantener presionado con barra de acciones, prioridad y estado con desplegable flotante, arrastre entre proyectos, autocompletado de emoji y migas de pan.
 - Las tareas de lista tachadas conservan su lugar: solo las pendientes se reordenan arrastrando, con scroll automático cerca de los bordes y un acomodo animado entre filas.
 - Progreso calculado sobre el árbol de proyectos, sin contar listas.
 - Export e import JSON con nombres de campo en español, validado y atómico.
@@ -154,7 +154,7 @@ Regla: **un cambio terminado se versiona, se prueba, se commitea, se pushea y se
 | --- | --- | --- |
 | Android | `app/build.gradle.kts` | `versionCode` +1 y `versionName` nuevo |
 | PWA, cambio de producto | `pwa/js/app.js` y `pwa/package.json` | Misma `APP_VERSION` / `version` que Android |
-| Shell de la PWA | `pwa/sw.js` | Subir `CACHE_VERSION` (por ejemplo `2.5.0-r1`) |
+| Shell de la PWA | `pwa/sw.js` | Subir `CACHE_VERSION` (por ejemplo `2.6.0-r1`) |
 | Solo documentación | — | No se toca la versión |
 
 Reglas prácticas:

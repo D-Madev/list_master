@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ListEntity::class,
         ListItemEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class ListMasterDatabase : RoomDatabase() {
@@ -97,6 +97,17 @@ abstract class ListMasterDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Los proyectos tienen un objetivo y las tareas pueden depender de otra
+         * tarea. Son dos columnas nuevas: no se tocan los datos existentes.
+         */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE projects ADD COLUMN description TEXT")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN depends_on TEXT")
+            }
+        }
+
         fun create(context: Context): ListMasterDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
@@ -110,6 +121,7 @@ abstract class ListMasterDatabase : RoomDatabase() {
                     MIGRATION_4_5,
                     MIGRATION_5_6,
                     MIGRATION_6_7,
+                    MIGRATION_7_8,
                 )
                 .build()
     }
