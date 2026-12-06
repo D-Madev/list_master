@@ -53,6 +53,9 @@ function renderMap(container, place) {
   const baseY = Math.floor(tileY(place.lat, ZOOM));
   const limit = 2 ** ZOOM;
 
+  let tilesLoaded = 0;
+  const totalTiles = 9; // 3x3 grid
+
   for (let dx = -1; dx <= 1; dx += 1) {
     for (let dy = -1; dy <= 1; dy += 1) {
       const x = baseX + dx;
@@ -69,9 +72,25 @@ function renderMap(container, place) {
       image.style.height = `${tileSize}px`;
       image.style.left = `${((x * 256 - centerX) * scale + width / 2).toFixed(1)}px`;
       image.style.top = `${((y * 256 - centerY) * scale + height / 2).toFixed(1)}px`;
+      image.onerror = () => {
+        // Este mosaico falló; después de un breve delay mostraremos un aviso
+        image.dataset.failed = 'true';
+      };
+      image.onload = () => {
+        tilesLoaded++;
+      };
       container.appendChild(image);
     }
   }
+
+  // After a short delay, if some tiles still haven't loaded, show a fallback
+  setTimeout(() => {
+    const allFailed = container.querySelectorAll('.location-tile[data-failed="true"]').length === totalTiles;
+    if (allFailed || container.querySelectorAll('.location-tile[data-failed="true"]').length > 4) {
+      // Limpiar mosaicos fallidos y mostrar un mensaje simple
+      container.innerHTML = '<div style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--text-tertiary); font-size:12px;">Sin conexión de mapas</div>';
+    }
+  }, 3000);
 
   const pin = document.createElement('span');
   pin.className = 'location-pin';

@@ -295,12 +295,7 @@ internal fun ProjectCard(
         Spacer(Modifier.height(8.dp))
         if (project.priority != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_flag),
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = scheme.onSurfaceVariant,
-                )
+                PriorityChip(priority = project.priority, onClick = onPriorityClick)
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = stringResource(R.string.project_priority_label),
@@ -308,7 +303,6 @@ internal fun ProjectCard(
                     color = scheme.onSurfaceVariant,
                     modifier = Modifier.width(PROPERTY_LABEL_WIDTH),
                 )
-                PriorityChip(priority = project.priority, onClick = onPriorityClick)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {

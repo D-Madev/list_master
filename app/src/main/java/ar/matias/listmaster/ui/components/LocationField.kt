@@ -212,14 +212,31 @@ fun LocationMiniMap(
             .border(1.dp, MaterialTheme.colorScheme.outline, shape),
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            if (tiles.isNotEmpty()) {
-                drawTiles(place, tiles)
-            }
+            // Siempre dibujamos el fondo oscuro y el pin, aunque aún no carguen los mosaicos
             drawPin(
                 tip = Offset(size.width / 2f, size.height / 2f),
                 height = 30.dp.toPx(),
                 color = Color(0xFFC2403A),
             )
+            if (tiles.isNotEmpty()) {
+                drawTiles(place, tiles)
+            } else {
+                // Fallback: mostrar una X centered cuando no hay mosaicos disponibles
+                val center = Offset(size.width / 2f, size.height / 2f)
+                // Dibujar una X usando las funciones de dibujo de Compose
+                drawLine(
+                    start = center - Offset(60f, 60f),
+                    end = center + Offset(60f, 60f),
+                    color = Color(0xFF888888).copy(alpha = 0.5f),
+                    strokeWidth = 2f,
+                )
+                drawLine(
+                    start = center - Offset(60f, -60f),
+                    end = center + Offset(60f, -60f),
+                    color = Color(0xFF888888).copy(alpha = 0.5f),
+                    strokeWidth = 2f,
+                )
+            }
         }
         Text(
             text = "© OpenStreetMap",
