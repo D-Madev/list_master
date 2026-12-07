@@ -5,39 +5,59 @@
 import { escapeHtml } from './icons.js';
 
 const KIND_ORDER = { project: 0, list: 1, task: 2, item: 3 };
+const MARKS = /[\u0300-\u036f]/g;
 
 /** Minúsculas y sin acentos, conservando un mapa al texto original. */
 function foldWithMap(text) {
   const source = String(text ?? '');
-  let folded = '';
+  const chars = [];
   const map = [];
   for (let index = 0; index < source.length; index += 1) {
-    const chunk = source[index]
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase();
+    const code = source.charCodeAt(index);
+    // El camino rápido ASCII evita normalizar y limpiar acentos en cada letra.
+    const chunk =
+      code < 128
+        ? code >= 65 && code <= 90
+          ? String.fromCharCode(code + 32)
+          : source[index]
+        : source[index].normalize('NFD').replace(MARKS, '').toLowerCase();
     for (let part = 0; part < chunk.length; part += 1) {
-      folded += chunk[part];
+      chars.push(chunk[part]);
       map.push(index);
     }
   }
-  return { folded, map };
+  return { folded: chars.join(''), map };
 }
 
 export function foldText(text) {
   return foldWithMap(text).folded;
 }
 
+function startsWord(title, needle) {
+  let index = title.indexOf(needle);
+  while (index >= 0) {
+    if (index === 0) return true;
+    const previous = title[index - 1];
+    if (previous === ' ' || previous === '-' || previous === '_' || previous === '/') {
+      return true;
+    }
+    index = title.indexOf(needle, index + 1);
+  }
+  return false;
+}
+
 /** 0 = exacto, 1 = empieza igual, 2 = empieza una palabra, 3 = aparece. */
-export function searchScore(text, query) {
-  const title = foldText(text).trim();
-  const needle = foldText(query).trim();
+function scoreFolded(title, needle) {
   if (!needle) return Infinity;
   if (title === needle) return 0;
   if (title.startsWith(needle)) return 1;
-  if (title.split(/[\s\-_/]+/).some((word) => word.startsWith(needle))) return 2;
+  if (startsWord(title, needle)) return 2;
   if (title.includes(needle)) return 3;
   return Infinity;
+}
+
+export function searchScore(text, query) {
+  return scoreFolded(foldText(text).trim(), foldText(query).trim());
 }
 
 /** Marca las coincidencias sin romper mayúsculas ni acentos. */
@@ -99,57 +119,45 @@ function listSegments(list, listIndex, { value = true } = {}) {
   return segments;
 }
 
-/**
- * Arma los resultados ordenados por coincidencia. El límite es sólo visual:
- * el buscador vuelve a calcular cuando se sigue escribiendo.
- */
-export function buildSearchResults(data, query, { limit = 12 } = {}) {
-  const needle = String(query ?? '').trim();
-  if (!needle) return [];
+function buildEntries(data) {
   const projects = Array.isArray(data?.projects) ? data.projects : [];
   const tasks = Array.isArray(data?.tasks) ? data.tasks : [];
   const lists = Array.isArray(data?.lists) ? data.lists : [];
   const projectIndex = new Map(projects.map((project) => [project.id, project]));
   const listIndex = new Map(lists.map((list) => [list.id, list]));
-  const results = [];
+  const entries = [];
 
   for (const project of projects) {
-    const score = searchScore(project.title, needle);
-    if (score === Infinity) continue;
-    results.push({
+    entries.push({
       kind: 'project',
       id: project.id,
       parentId: null,
       title: project.title,
-      score,
+      foldedTitle: foldText(project.title).trim(),
       segments: projectSegments(project, projectIndex),
     });
   }
 
   for (const list of lists) {
-    const score = searchScore(list.title, needle);
-    if (score === Infinity) continue;
-    results.push({
+    entries.push({
       kind: 'list',
       id: list.id,
       parentId: null,
       title: list.title,
-      score,
+      foldedTitle: foldText(list.title).trim(),
       segments: listSegments(list, listIndex),
     });
   }
 
   for (const task of tasks) {
-    const score = searchScore(task.title, needle);
-    if (score === Infinity) continue;
     const project = projectIndex.get(task.projectId);
     if (!project) continue;
-    results.push({
+    entries.push({
       kind: 'task',
       id: task.id,
       parentId: project.id,
       title: task.title,
-      score,
+      foldedTitle: foldText(task.title).trim(),
       segments: [
         ...projectSegments(project, projectIndex, { value: false }),
         { label: 'Tarea' },
@@ -160,14 +168,12 @@ export function buildSearchResults(data, query, { limit = 12 } = {}) {
 
   for (const list of lists) {
     for (const item of list.items || []) {
-      const score = searchScore(item.title, needle);
-      if (score === Infinity) continue;
-      results.push({
+      entries.push({
         kind: 'item',
         id: item.id,
         parentId: list.id,
         title: item.title,
-        score,
+        foldedTitle: foldText(item.title).trim(),
         segments: [
           ...listSegments(list, listIndex, { value: false }),
           { label: 'Ítem' },
@@ -177,11 +183,51 @@ export function buildSearchResults(data, query, { limit = 12 } = {}) {
     }
   }
 
-  results.sort(
-    (a, b) =>
-      a.score - b.score ||
-      KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
-      a.title.localeCompare(b.title, 'es', { sensitivity: 'base' }),
-  );
-  return results.slice(0, limit);
+  return entries;
+}
+
+/**
+ * Índice armado una sola vez por versión de los datos. Al escribir sólo se
+ * recorre y se puntúa; títulos, caminos y normalización ya están listos.
+ */
+export function createSearchIndex(data, { limit = 12 } = {}) {
+  const entries = buildEntries(data);
+
+  return {
+    search(query, { limit: queryLimit = limit } = {}) {
+      const needle = foldText(query).trim();
+      if (!needle) return [];
+      const matches = [];
+      for (const entry of entries) {
+        const score = scoreFolded(entry.foldedTitle, needle);
+        if (score !== Infinity) matches.push({ entry, score });
+      }
+      matches.sort(
+        (a, b) =>
+          a.score - b.score ||
+          KIND_ORDER[a.entry.kind] - KIND_ORDER[b.entry.kind] ||
+          (a.entry.foldedTitle < b.entry.foldedTitle
+            ? -1
+            : a.entry.foldedTitle > b.entry.foldedTitle
+              ? 1
+              : 0),
+      );
+      return matches.slice(0, queryLimit).map(({ entry, score }) => ({
+        kind: entry.kind,
+        id: entry.id,
+        parentId: entry.parentId,
+        title: entry.title,
+        score,
+        segments: entry.segments,
+      }));
+    },
+  };
+}
+
+/**
+ * Mantiene la API simple para tests y llamadas sueltas; la UI reutiliza el
+ * índice para no recalcular todo en cada tecla.
+ */
+export function buildSearchResults(data, query, { limit = 12 } = {}) {
+  return createSearchIndex(data, { limit }).search(query, { limit });
 }

@@ -57,9 +57,9 @@ import {
   renderSearchResults,
   selectionBarHtml,
 } from './views.js';
-import { buildSearchResults, foldText, highlightHtml } from './search.js';
+import { createSearchIndex, foldText, highlightHtml } from './search.js';
 
-const APP_VERSION = '2.8.1';
+const APP_VERSION = '2.8.2';
 // Tachar tarda en verse y la fila se va suave: se re-renderiza al final.
 const COMPLETION_LEAVE_MS = 620;
 const COMPLETION_TOTAL_MS = 900;
@@ -88,6 +88,7 @@ let ui = {
   captureShortcut: null,
 };
 let searchState = { query: '', open: false, activeIndex: -1, results: [], mobileOpen: false };
+let searchIndex = null;
 let mobileSearchActive = false;
 // Un resultado de búsqueda puede pedir abrir una hoja después de navegar.
 let pendingSheet = null;
@@ -197,6 +198,11 @@ function handleHashChange() {
 
 // Buscador del escritorio
 
+function currentSearchIndex() {
+  if (!searchIndex) searchIndex = createSearchIndex(data);
+  return searchIndex;
+}
+
 function clearSearch() {
   searchState = {
     query: '',
@@ -229,7 +235,7 @@ function updateSearchUi() {
   const input = navRoot.querySelector('#global-search');
   const panel = navRoot.querySelector('#global-search-results');
   if (!input || !panel) return;
-  searchState.results = buildSearchResults(data, searchState.query);
+  searchState.results = currentSearchIndex().search(searchState.query);
   if (searchState.activeIndex >= searchState.results.length) {
     searchState.activeIndex = searchState.results.length - 1;
   }
@@ -488,6 +494,9 @@ function applyEmojiSuggestion(index = emojiState.active) {
 
 function render({ preserveScroll = false } = {}) {
   hideEmojiSuggestions();
+  // Los datos pueden haber cambiado: el índice se arma de nuevo en la próxima
+  // búsqueda, no en cada tecla.
+  searchIndex = null;
   const scroll = preserveScroll ? window.scrollY : 0;
   const searchHadFocus =
     document.activeElement instanceof HTMLElement &&
@@ -500,7 +509,7 @@ function render({ preserveScroll = false } = {}) {
   // La barra se oculta en móvil con CSS fuera de las pestañas; en escritorio
   // queda como barra lateral también en el detalle de proyecto o lista.
   if (searchState.query.trim()) {
-    searchState.results = buildSearchResults(data, searchState.query);
+    searchState.results = currentSearchIndex().search(searchState.query);
     searchState.activeIndex = Math.min(searchState.activeIndex, searchState.results.length - 1);
   }
   navRoot.innerHTML = renderNav(route, searchState, settings.shortcuts);
@@ -1346,7 +1355,7 @@ function onInput(event) {
     searchState.query = target.value;
     searchState.open = true;
     searchState.activeIndex = 0;
-    searchState.results = buildSearchResults(data, searchState.query);
+    searchState.results = currentSearchIndex().search(searchState.query);
     updateMobileSearchUi();
     return;
   }

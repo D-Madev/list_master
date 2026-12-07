@@ -77,4 +77,14 @@ class SearchTest {
     fun `sin consulta no devuelve nada`() {
         assertTrue(buildSearchResults(data, "   ").isEmpty())
     }
+
+    @Test
+    fun `el indice reutilizable encuentra lo mismo en consultas sucesivas`() {
+        val index = buildSearchIndex(data)
+
+        assertEquals(SearchKind.PROJECT, index.search("diseno").single().kind)
+        assertEquals(SearchKind.TASK, index.search("senal").single().kind)
+        assertEquals(SearchKind.ITEM, index.search("leche").single().kind)
+        assertTrue(index.search("   ").isEmpty())
+    }
 }

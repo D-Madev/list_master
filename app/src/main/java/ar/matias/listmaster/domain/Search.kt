@@ -31,19 +31,45 @@ data class SearchResult(
     val score: Int,
 )
 
-/** Minúsculas y sin acentos, conservando un mapa al texto original. */
+private fun isCombiningMark(codePoint: Int): Boolean {
+    val type = Character.getType(codePoint)
+    return type == Character.NON_SPACING_MARK.toInt() ||
+        type == Character.COMBINING_SPACING_MARK.toInt() ||
+        type == Character.ENCLOSING_MARK.toInt()
+}
+
+/**
+ * Minúsculas y sin acentos, conservando un mapa al texto original. Trabaja por
+ * code point y sólo normaliza lo que no es ASCII: normalizar y compilar una
+ * expresión por carácter hacía que la búsqueda se sintiera pesada al escribir.
+ */
 private fun foldWithMap(text: String): Pair<String, List<Int>> {
-    val source = text
-    val folded = StringBuilder()
-    val map = ArrayList<Int>(source.length)
-    source.forEachIndexed { index, character ->
-        val chunk = Normalizer.normalize(character.toString(), Normalizer.Form.NFD)
-            .replace(Regex("\\p{Mn}+"), "")
-            .lowercase()
-        chunk.forEach { part ->
-            folded.append(part)
+    val folded = StringBuilder(text.length)
+    val map = ArrayList<Int>(text.length)
+    var index = 0
+    while (index < text.length) {
+        val codePoint = text.codePointAt(index)
+        if (codePoint < 128) {
+            folded.append(codePoint.toChar().lowercaseChar())
             map.add(index)
+        } else {
+            val chunk = Normalizer.normalize(
+                String(Character.toChars(codePoint)),
+                Normalizer.Form.NFD,
+            )
+            var cursor = 0
+            while (cursor < chunk.length) {
+                val part = chunk.codePointAt(cursor)
+                if (!isCombiningMark(part)) {
+                    String(Character.toChars(part)).lowercase().forEach { lowered ->
+                        folded.append(lowered)
+                        map.add(index)
+                    }
+                }
+                cursor += Character.charCount(part)
+            }
         }
+        index += Character.charCount(codePoint)
     }
     return folded.toString() to map
 }
@@ -51,15 +77,32 @@ private fun foldWithMap(text: String): Pair<String, List<Int>> {
 fun foldText(text: String): String = foldWithMap(text).first
 
 /** 0 = exacto, 1 = empieza igual, 2 = empieza una palabra, 3 = aparece. */
-fun searchScore(text: String, query: String): Int {
-    val title = foldText(text).trim()
-    val needle = foldText(query).trim()
+private fun startsWord(title: String, needle: String): Boolean {
+    var index = title.indexOf(needle)
+    while (index >= 0) {
+        if (index == 0) return true
+        val previous = title[index - 1]
+        if (previous.isWhitespace() || previous == '-' || previous == '_' || previous == '/') {
+            return true
+        }
+        index = title.indexOf(needle, index + 1)
+    }
+    return false
+}
+
+private fun scoreFolded(title: String, needle: String): Int {
     if (needle.isEmpty()) return Int.MAX_VALUE
     if (title == needle) return 0
     if (title.startsWith(needle)) return 1
-    if (title.split(Regex("[\\s\\-_/]+")).any { it.startsWith(needle) }) return 2
+    if (startsWord(title, needle)) return 2
     if (title.contains(needle)) return 3
     return Int.MAX_VALUE
+}
+
+fun searchScore(text: String, query: String): Int {
+    val title = foldText(text).trim()
+    val needle = foldText(query).trim()
+    return scoreFolded(title, needle)
 }
 
 /**
@@ -120,95 +163,133 @@ private fun listSegments(
     return segments
 }
 
+private data class SearchEntry(
+    val kind: SearchKind,
+    val id: String,
+    val parentId: String?,
+    val title: String,
+    val foldedTitle: String,
+    val segments: List<SearchSegment>,
+)
+
 /**
- * Busca en proyectos, listas, tareas e ítems. El límite es visual; la pantalla
- * vuelve a calcular cuando se sigue escribiendo. El orden prioriza la calidad
- * de la coincidencia y después el tipo (proyectos antes que tareas).
+ * Índice armado una sola vez por versión de los datos. Al escribir sólo se
+ * recorre y se puntúa; títulos, caminos y normalización ya están listos.
  */
-fun buildSearchResults(data: AppData, query: String, limit: Int = 12): List<SearchResult> {
-    val needle = query.trim()
-    if (needle.isEmpty()) return emptyList()
-    val projectIndex = data.projects.associateBy { it.id }
-    val listIndex = data.lists.associateBy { it.id }
-    val results = mutableListOf<SearchResult>()
-
-    data.projects.forEach { project ->
-        val score = searchScore(project.title, needle)
-        if (score == Int.MAX_VALUE) return@forEach
-        results.add(
-            SearchResult(
-                kind = SearchKind.PROJECT,
-                id = project.id,
-                parentId = null,
-                title = project.title,
-                segments = projectSegments(project, projectIndex),
-                score = score,
-            ),
-        )
-    }
-
-    data.lists.forEach { list ->
-        val score = searchScore(list.title, needle)
-        if (score == Int.MAX_VALUE) return@forEach
-        results.add(
-            SearchResult(
-                kind = SearchKind.LIST,
-                id = list.id,
-                parentId = null,
-                title = list.title,
-                segments = listSegments(list, listIndex),
-                score = score,
-            ),
-        )
-    }
-
-    data.tasks.forEach { task ->
-        val score = searchScore(task.title, needle)
-        if (score == Int.MAX_VALUE) return@forEach
-        val project = projectIndex[task.projectId] ?: return@forEach
-        results.add(
-            SearchResult(
-                kind = SearchKind.TASK,
-                id = task.id,
-                parentId = project.id,
-                title = task.title,
-                segments = projectSegments(project, projectIndex, value = false) +
-                    SearchSegment(label = "Tarea") +
-                    SearchSegment(text = task.title, value = true),
-                score = score,
-            ),
-        )
-    }
-
-    data.lists.forEach { list ->
-        list.items.forEach { item: ListItem ->
-            val score = searchScore(item.title, needle)
-            if (score == Int.MAX_VALUE) return@forEach
-            results.add(
-                SearchResult(
-                    kind = SearchKind.ITEM,
-                    id = item.id,
-                    parentId = list.id,
-                    title = item.title,
-                    segments = listSegments(list, listIndex, value = false) +
-                        SearchSegment(label = "Ítem") +
-                        SearchSegment(text = item.title, value = true),
-                    score = score,
+class SearchIndex private constructor(
+    private val entries: List<SearchEntry>,
+) {
+    fun search(query: String, limit: Int = 12): List<SearchResult> {
+        val needle = foldText(query).trim()
+        if (needle.isEmpty()) return emptyList()
+        val matches = ArrayList<ScoredEntry>()
+        for (entry in entries) {
+            val score = scoreFolded(entry.foldedTitle, needle)
+            if (score != Int.MAX_VALUE) matches.add(ScoredEntry(entry, score))
+        }
+        return matches
+            .sortedWith(
+                compareBy<ScoredEntry>(
+                    { it.score },
+                    { it.entry.kind.order },
+                    { it.entry.foldedTitle },
                 ),
             )
-        }
+            .take(limit)
+            .map { scored ->
+                val entry = scored.entry
+                SearchResult(
+                    kind = entry.kind,
+                    id = entry.id,
+                    parentId = entry.parentId,
+                    title = entry.title,
+                    segments = entry.segments,
+                    score = scored.score,
+                )
+            }
     }
 
-    return results
-        .sortedWith(
-            compareBy<SearchResult>(
-                { it.score },
-                { it.kind.order },
-                { foldText(it.title) },
-            ),
-        )
-        .take(limit)
+    private data class ScoredEntry(val entry: SearchEntry, val score: Int)
+
+    companion object {
+        fun build(data: AppData): SearchIndex {
+            val projectIndex = data.projects.associateBy { it.id }
+            val listIndex = data.lists.associateBy { it.id }
+            val entries = ArrayList<SearchEntry>()
+
+            data.projects.forEach { project ->
+                entries.add(
+                    SearchEntry(
+                        kind = SearchKind.PROJECT,
+                        id = project.id,
+                        parentId = null,
+                        title = project.title,
+                        foldedTitle = foldText(project.title).trim(),
+                        segments = projectSegments(project, projectIndex),
+                    ),
+                )
+            }
+
+            data.lists.forEach { list ->
+                entries.add(
+                    SearchEntry(
+                        kind = SearchKind.LIST,
+                        id = list.id,
+                        parentId = null,
+                        title = list.title,
+                        foldedTitle = foldText(list.title).trim(),
+                        segments = listSegments(list, listIndex),
+                    ),
+                )
+            }
+
+            data.tasks.forEach { task ->
+                val project = projectIndex[task.projectId] ?: return@forEach
+                entries.add(
+                    SearchEntry(
+                        kind = SearchKind.TASK,
+                        id = task.id,
+                        parentId = project.id,
+                        title = task.title,
+                        foldedTitle = foldText(task.title).trim(),
+                        segments = projectSegments(project, projectIndex, value = false) +
+                            SearchSegment(label = "Tarea") +
+                            SearchSegment(text = task.title, value = true),
+                    ),
+                )
+            }
+
+            data.lists.forEach { list ->
+                list.items.forEach { item: ListItem ->
+                    entries.add(
+                        SearchEntry(
+                            kind = SearchKind.ITEM,
+                            id = item.id,
+                            parentId = list.id,
+                            title = item.title,
+                            foldedTitle = foldText(item.title).trim(),
+                            segments = listSegments(list, listIndex, value = false) +
+                                SearchSegment(label = "Ítem") +
+                                SearchSegment(text = item.title, value = true),
+                        ),
+                    )
+                }
+            }
+
+            return SearchIndex(entries)
+        }
+    }
 }
+
+fun buildSearchIndex(data: AppData): SearchIndex = SearchIndex.build(data)
+
+/**
+ * Búsqueda sobre proyectos, listas, tareas e ítems. Mantiene la API simple
+ * para tests y llamadas sueltas; la UI reutiliza el índice para no recalcular
+ * todo en cada tecla.
+ */
+fun buildSearchResults(data: AppData, query: String, limit: Int = 12): List<SearchResult> =
+    buildSearchIndex(data).search(query, limit)
 
 /** Resultado de búsqueda que se puede abrir aunque la tarea o ítem no exista. */
 fun SearchResult.foundTask(data: AppData): Task? =

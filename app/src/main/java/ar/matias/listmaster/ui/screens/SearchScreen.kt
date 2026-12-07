@@ -59,7 +59,7 @@ import androidx.compose.ui.unit.dp
 import ar.matias.listmaster.R
 import ar.matias.listmaster.domain.SearchKind
 import ar.matias.listmaster.domain.SearchResult
-import ar.matias.listmaster.domain.buildSearchResults
+import ar.matias.listmaster.domain.buildSearchIndex
 import ar.matias.listmaster.domain.matchRanges
 import ar.matias.listmaster.domain.model.AppData
 import ar.matias.listmaster.ui.components.CenteredEmpty
@@ -94,7 +94,8 @@ fun SearchScreen(
     // La barra sube al enfocar aunque todavía no haya texto: así el teclado no
     // tapa el campo y el movimiento se siente intencional desde el primer toque.
     val expanded = focused || hasQuery
-    val results = remember(data, query) { buildSearchResults(data, query) }
+    val index = remember(data) { buildSearchIndex(data) }
+    val results = remember(index, query) { index.search(query) }
     val focusManager = LocalFocusManager.current
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {

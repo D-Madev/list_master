@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   buildSearchResults,
+  createSearchIndex,
   foldText,
   highlightHtml,
   searchScore,
@@ -150,6 +151,20 @@ test('buildSearchResults ordena por tipo y no devuelve nada sin consulta', () =>
     ['project', 'list', 'task', 'item'],
   );
   assert.deepEqual(buildSearchResults(data, '   '), []);
+});
+
+test('el índice reutilizable responde igual en consultas sucesivas', () => {
+  const data = {
+    projects: [project('p1', { title: 'Diseño Web' })],
+    tasks: [task('t1', 'p1', { title: 'Revisar señal' })],
+    lists: [list('l1', { title: 'Compras', items: [item('i1', 'Leche')] })],
+  };
+  const index = createSearchIndex(data);
+
+  assert.equal(index.search('diseno')[0].kind, 'project');
+  assert.equal(index.search('senal')[0].kind, 'task');
+  assert.equal(index.search('leche')[0].kind, 'item');
+  assert.deepEqual(index.search('   '), []);
 });
 
 test('buildSearchResults respeta el límite', () => {
