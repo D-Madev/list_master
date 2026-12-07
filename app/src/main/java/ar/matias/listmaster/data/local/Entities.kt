@@ -103,3 +103,16 @@ data class ListItemEntity(
     val done: Boolean,
     val position: Int,
 )
+
+/**
+ * Papelera. No tiene claves foráneas a propósito: guarda una copia JSON de lo
+ * eliminado y debe sobrevivir aunque el proyecto o la lista ya no existan.
+ */
+@Entity(tableName = "trash")
+data class TrashEntryEntity(
+    @PrimaryKey val id: String,
+    val kind: String,
+    val title: String,
+    @ColumnInfo(name = "deleted_at") val deletedAt: String,
+    val payload: String,
+)

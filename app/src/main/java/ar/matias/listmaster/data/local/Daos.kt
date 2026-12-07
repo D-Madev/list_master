@@ -125,3 +125,30 @@ interface ListItemDao {
     @Query("DELETE FROM list_items")
     suspend fun deleteAll()
 }
+
+@Dao
+interface TrashDao {
+    @Query("SELECT * FROM trash ORDER BY deleted_at DESC, id ASC")
+    fun observeAll(): Flow<List<TrashEntryEntity>>
+
+    @Query("SELECT * FROM trash ORDER BY deleted_at DESC, id ASC")
+    suspend fun getAll(): List<TrashEntryEntity>
+
+    @Query("SELECT * FROM trash WHERE id = :id")
+    suspend fun getById(id: String): TrashEntryEntity?
+
+    @Upsert
+    suspend fun upsert(entry: TrashEntryEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entries: List<TrashEntryEntity>)
+
+    @Query("DELETE FROM trash WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("DELETE FROM trash WHERE deleted_at < :cutoff")
+    suspend fun deleteOlderThan(cutoff: String)
+
+    @Query("DELETE FROM trash")
+    suspend fun deleteAll()
+}

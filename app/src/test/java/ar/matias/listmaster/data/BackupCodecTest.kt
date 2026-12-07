@@ -7,6 +7,8 @@ import ar.matias.listmaster.domain.model.Project
 import ar.matias.listmaster.domain.model.ProjectStatus
 import ar.matias.listmaster.domain.model.Task
 import ar.matias.listmaster.domain.model.TaskList
+import ar.matias.listmaster.domain.model.TrashEntry
+import ar.matias.listmaster.domain.model.TrashKind
 import java.time.Instant
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
@@ -75,6 +77,33 @@ class BackupCodecTest {
             ),
         ),
     )
+
+    @Test
+    fun `la papelera viaja en el respaldo y vuelve igual`() {
+        val payload = """{"rootId":"p1","projects":[],"tasks":[],"linkedListIds":[]}"""
+        val data = sampleData().copy(
+            trash = listOf(
+                TrashEntry(
+                    id = "trash-1",
+                    kind = TrashKind.PROJECT,
+                    title = "Proyecto viejo",
+                    deletedAt = base,
+                    payload = payload,
+                ),
+            ),
+        )
+
+        val text = BackupCodec.encode(data)
+        assertTrue(text.contains("\"papelera\""))
+
+        val decoded = BackupCodec.decode(text)
+        assertEquals(1, decoded.trash.size)
+        assertEquals("trash-1", decoded.trash.single().id)
+        assertEquals(TrashKind.PROJECT, decoded.trash.single().kind)
+        assertEquals("Proyecto viejo", decoded.trash.single().title)
+        assertEquals(base, decoded.trash.single().deletedAt)
+        assertEquals(payload, decoded.trash.single().payload)
+    }
 
     private fun decode(text: String): AppData = BackupCodec.decode(text)
 

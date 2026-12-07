@@ -59,7 +59,7 @@ import {
 } from './views.js';
 import { buildSearchResults, foldText, highlightHtml } from './search.js';
 
-const APP_VERSION = '2.6.0';
+const APP_VERSION = '2.8.0';
 // Tachar tarda en verse y la fila se va suave: se re-renderiza al final.
 const COMPLETION_LEAVE_MS = 620;
 const COMPLETION_TOTAL_MS = 900;
@@ -87,7 +87,8 @@ let ui = {
   objectiveEditing: null,
   captureShortcut: null,
 };
-let searchState = { query: '', open: false, activeIndex: -1, results: [] };
+let searchState = { query: '', open: false, activeIndex: -1, results: [], mobileOpen: false };
+let mobileSearchActive = false;
 // Un resultado de búsqueda puede pedir abrir una hoja después de navegar.
 let pendingSheet = null;
 let taskClipboard = null;
@@ -108,6 +109,7 @@ const LONG_PRESS_MS = 450;
 
 const appRoot = document.getElementById('app');
 const navRoot = document.getElementById('nav-root');
+const mobileSearchRoot = document.getElementById('mobile-search-root');
 const overlayRoot = document.getElementById('overlay-root');
 const toastRoot = document.getElementById('toast-root');
 const importInput = document.getElementById('import-input');
@@ -196,7 +198,14 @@ function handleHashChange() {
 // Buscador del escritorio
 
 function clearSearch() {
-  searchState = { query: '', open: false, activeIndex: -1, results: [] };
+  searchState = {
+    query: '',
+    open: false,
+    activeIndex: -1,
+    results: [],
+    mobileOpen: false,
+  };
+  mobileSearchActive = false;
 }
 
 function flushPendingSheet() {
@@ -238,6 +247,92 @@ function positionSearchPanel() {
   panel.style.left = `${Math.round(rect.left)}px`;
   panel.style.top = `${Math.round(rect.bottom + 8)}px`;
   panel.style.width = `${Math.round(Math.max(rect.width, 360))}px`;
+}
+
+// Buscador de móvil. Vive en una capa propia: el campo aparece centrado y,
+// al enfocarlo, sube arriba y deja lugar a los resultados.
+
+function openMobileSearch() {
+  searchState = {
+    query: '',
+    open: true,
+    activeIndex: 0,
+    results: [],
+    mobileOpen: true,
+  };
+  mobileSearchActive = false;
+  render({ preserveScroll: true });
+}
+
+function closeMobileSearch() {
+  if (!searchState.mobileOpen) return;
+  searchState = {
+    query: '',
+    open: false,
+    activeIndex: -1,
+    results: [],
+    mobileOpen: false,
+  };
+  mobileSearchActive = false;
+  render({ preserveScroll: true });
+}
+
+function renderMobileSearch() {
+  if (!mobileSearchRoot) return;
+  document.body.classList.toggle('mobile-search-open', Boolean(searchState.mobileOpen));
+  if (!searchState.mobileOpen) {
+    mobileSearchRoot.innerHTML = '';
+    return;
+  }
+  const query = searchState.query;
+  const active = mobileSearchActive || query.trim().length > 0;
+  mobileSearchRoot.innerHTML = `<div class="mobile-search-layer ${active ? 'is-active' : ''}" data-mobile-search>
+    <div class="mobile-search-bar">
+      <button type="button" class="icon-button" data-action="close-mobile-search" aria-label="Cerrar búsqueda">${icon('back')}</button>
+      <div class="mobile-search-field">
+        ${icon('search', 'mobile-search-icon')}
+        <input
+          id="mobile-search-input"
+          class="mobile-search-input"
+          type="search"
+          name="mobile-search"
+          placeholder="Buscar tareas y proyectos…"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          aria-label="Buscar en List Master"
+          aria-controls="mobile-search-results"
+          aria-expanded="${query.trim().length > 0 ? 'true' : 'false'}"
+          value="${escapeHtml(query)}"
+        />
+        ${query.trim() ? `<button type="button" class="icon-button small" data-action="clear-mobile-search" aria-label="Borrar búsqueda">${icon('close', 'tiny')}</button>` : ''}
+      </div>
+    </div>
+    <p class="mobile-search-hint" ${query.trim() ? 'hidden' : ''}>Buscá una tarea, un proyecto o una lista. Los resultados muestran el camino completo.</p>
+    ${renderSearchResults(searchState, { id: 'mobile-search-results', className: 'mobile-search-results' })}
+  </div>`;
+}
+
+function updateMobileSearchUi() {
+  if (!searchState.mobileOpen) return;
+  const layer = mobileSearchRoot.querySelector('.mobile-search-layer');
+  if (!layer) return;
+  const query = searchState.query;
+  const active = mobileSearchActive || query.trim().length > 0;
+  layer.classList.toggle('is-active', active);
+  const hint = mobileSearchRoot.querySelector('.mobile-search-hint');
+  if (hint) hint.hidden = query.trim().length > 0;
+  const input = mobileSearchRoot.querySelector('#mobile-search-input');
+  if (input) input.setAttribute('aria-expanded', query.trim().length > 0 ? 'true' : 'false');
+  const panel = mobileSearchRoot.querySelector('#mobile-search-results');
+  if (panel) {
+    const hadFocus = document.activeElement === input;
+    panel.outerHTML = renderSearchResults(searchState, {
+      id: 'mobile-search-results',
+      className: 'mobile-search-results',
+    });
+    if (hadFocus && input) input.focus();
+  }
 }
 
 function openSearchResult(element) {
@@ -389,6 +484,7 @@ function render({ preserveScroll = false } = {}) {
     searchState.activeIndex = Math.min(searchState.activeIndex, searchState.results.length - 1);
   }
   navRoot.innerHTML = renderNav(route, searchState, settings.shortcuts);
+  renderMobileSearch();
   document.body.classList.toggle('has-nav', needsNav(route));
   document.body.dataset.route = route.name;
   document.title = routeTitle(route);
@@ -531,31 +627,30 @@ function renderTaskSheet(sheet, index) {
     <div class="task-form">
       <div class="task-form-main">
         <label class="field field-title">
-          <span class="field-label">Título</span>
+          ${fieldLabel('edit', 'Título')}
           <input class="input" name="title" data-autofocus value="${escapeHtml(draft.title)}" maxlength="120" autocomplete="off" autocapitalize="sentences" enterkeyhint="next" placeholder="Comprar filtros">
         </label>
         <label class="field field-description">
-          <span class="field-label">Descripción <span class="optional">Opcional</span></span>
+          ${fieldLabel('align-left', 'Descripción', { optional: true })}
           <textarea class="input textarea" name="description" maxlength="2000" rows="3" autocapitalize="sentences" placeholder="Un detalle que no querés olvidar">${escapeHtml(draft.description)}</textarea>
         </label>
         <div class="field field-location" data-location-field>
-          <span class="field-label">Ubicación <span class="optional">Opcional</span></span>
-          <input class="input" name="location" data-location-input value="${escapeHtml(draft.location || '')}" maxlength="200" autocomplete="off" autocapitalize="sentences" placeholder="Casa, oficina, una dirección" aria-autocomplete="list">
+          ${fieldLabel('map-pin', 'Ubicación', { optional: true })}
+          <div class="input-with-icon">
+            <span class="input-leading-icon" aria-hidden="true">${icon('map-pin')}</span>
+            <input class="input has-leading-icon" name="location" data-location-input value="${escapeHtml(draft.location || '')}" maxlength="200" autocomplete="off" autocapitalize="sentences" placeholder="Casa, oficina, una dirección" aria-autocomplete="list">
+          </div>
           <div class="location-suggestions" data-location-suggestions hidden></div>
           <div class="location-map" data-location-map></div>
         </div>
       </div>
       <div class="task-form-aside">
         <div class="field field-priority">
-          <span class="field-label">Prioridad</span>
-          <div class="option-row task-priority-chips">${priorityOptions('set-task-priority', draft.priority)}</div>
-          <div class="select-wrap task-priority-select">
-            <select class="input select-input" data-task-priority aria-label="Prioridad">${prioritySelectOptions(draft.priority)}</select>
-            ${icon('chevron-down', 'chevron muted')}
-          </div>
+          ${fieldLabel('flag', 'Prioridad')}
+          <div class="priority-segments" role="radiogroup" aria-label="Prioridad">${priorityOptions('set-task-priority', draft.priority)}</div>
         </div>
         <div class="field field-date">
-          <span class="field-label">Fecha <span class="optional">Opcional</span></span>
+          ${fieldLabel('calendar', 'Fecha', { optional: true })}
           <div class="date-row">
             <span class="date-text ${draft.dueDate ? '' : 'muted'}">${icon('calendar', 'tiny')}${escapeHtml(dateText)}</span>
             ${draft.dueDate ? `<button type="button" class="icon-button small" data-action="clear-task-date" aria-label="Quitar Fecha">${icon('close', 'tiny')}</button>` : ''}
@@ -563,7 +658,7 @@ function renderTaskSheet(sheet, index) {
           </div>
         </div>
         <div class="field field-project">
-          <span class="field-label">Proyecto</span>
+          ${fieldLabel('layers', 'Proyecto')}
           <button type="button" class="selector-row" data-action="open-task-project">
             <span class="selector-icon">${icon('layers', 'small-icon')}</span>
             <span class="selector-main"><span class="selector-value">${escapeHtml(project ? project.title : 'Elegir Proyecto')}</span></span>
@@ -572,7 +667,7 @@ function renderTaskSheet(sheet, index) {
           ${task ? '<p class="help">Podés moverla a otro proyecto sin recrearla.</p>' : ''}
         </div>
         <div class="field field-dependency">
-          <span class="field-label">Depende De <span class="optional">Opcional</span></span>
+          ${fieldLabel('lock', 'Depende De', { optional: true })}
           <button type="button" class="selector-row" data-action="open-task-dependency">
             <span class="selector-icon">${icon('lock', 'small-icon')}</span>
             <span class="selector-main"><span class="selector-value">${escapeHtml(dependency ? `«${dependency.title}»` : 'Sin Dependencia')}</span>${dependency ? `<span class="selector-sub">${escapeHtml(projectPathFor(dependency.projectId))}</span>` : ''}</span>
@@ -603,15 +698,15 @@ function renderProjectSheet(sheet, index) {
   const emojiValue = draft.icon && !ICON_KEYS.some((entry) => entry.key === draft.icon) ? draft.icon : '';
   const body = `
     <label class="field">
-      <span class="field-label">Título</span>
+      ${fieldLabel('edit', 'Título')}
       <input class="input" name="title" data-autofocus value="${escapeHtml(draft.title)}" maxlength="120" autocomplete="off" autocapitalize="sentences" enterkeyhint="next" placeholder="Diseño Web">
     </label>
     <label class="field">
-      <span class="field-label">Objetivo <span class="optional">Opcional</span></span>
+      ${fieldLabel('target', 'Objetivo', { optional: true })}
       <textarea class="input textarea" name="description" maxlength="2000" rows="3" autocapitalize="sentences" placeholder="Para qué existe este proyecto">${escapeHtml(draft.description)}</textarea>
     </label>
     <div class="field">
-      <span class="field-label">Ícono</span>
+      ${fieldLabel('star', 'Ícono')}
       <div class="icon-grid">
         <button type="button" class="icon-choice ${draft.icon ? '' : 'is-selected'}" data-action="pick-icon" data-icon="" aria-label="Predeterminado" aria-pressed="${draft.icon ? 'false' : 'true'}">${icon(draft.parentId ? 'layers' : 'folder')}</button>
         ${ICON_KEYS.map(
@@ -624,15 +719,15 @@ function renderProjectSheet(sheet, index) {
       </label>
     </div>
     <div class="field">
-      <span class="field-label">Estado</span>
+      ${fieldLabel('status-active', 'Estado')}
       <div class="option-row">${statusOptions('set-project-status-draft', draft.status)}</div>
     </div>
     <div class="field">
-      <span class="field-label">Prioridad</span>
-      <div class="option-row">${priorityOptions('set-project-priority-draft', draft.priority)}</div>
+      ${fieldLabel('flag', 'Prioridad')}
+      <div class="priority-segments">${priorityOptions('set-project-priority-draft', draft.priority)}</div>
     </div>
     <div class="field">
-      <span class="field-label">Proyecto Padre</span>
+      ${fieldLabel('layers', 'Proyecto Padre')}
       <button type="button" class="selector-row" data-action="open-project-parent">
         <span class="selector-icon">${icon('layers', 'small-icon')}</span>
         <span class="selector-main"><span class="selector-value">${escapeHtml(parent ? parent.title : 'Sin Proyecto Padre')}</span></span>
@@ -655,11 +750,11 @@ function renderListSheet(sheet, index) {
   const title = list ? 'Editar Lista' : draft.parentId ? 'Nueva Sublista' : 'Nueva Lista';
   const body = `
     <label class="field">
-      <span class="field-label">Título</span>
+      ${fieldLabel('edit', 'Título')}
       <input class="input" name="title" data-autofocus value="${escapeHtml(draft.title)}" maxlength="120" autocomplete="off" autocapitalize="sentences" enterkeyhint="next" placeholder="Compras">
     </label>
     <div class="field">
-      <span class="field-label">Proyecto Vinculado <span class="optional">Opcional</span></span>
+      ${fieldLabel('folder', 'Proyecto Vinculado', { optional: true })}
       <button type="button" class="selector-row" data-action="open-list-project">
         <span class="selector-icon">${icon('folder', 'small-icon')}</span>
         <span class="selector-main"><span class="selector-value">${escapeHtml(project ? project.title : 'Sin Proyecto')}</span></span>
@@ -667,7 +762,7 @@ function renderListSheet(sheet, index) {
       </button>
     </div>
     <div class="field">
-      <span class="field-label">Lista Padre</span>
+      ${fieldLabel('list', 'Lista Padre')}
       <button type="button" class="selector-row" data-action="open-list-parent">
         <span class="selector-icon">${icon('list', 'small-icon')}</span>
         <span class="selector-main"><span class="selector-value">${escapeHtml(parent ? parent.title : 'Lista Principal')}</span></span>
@@ -686,7 +781,7 @@ function renderItemSheet(sheet, index) {
   const draft = sheet.draft;
   const body = `
     <label class="field">
-      <span class="field-label">Ítem</span>
+      ${fieldLabel('list', 'Ítem')}
       <input class="input" name="title" data-autofocus value="${escapeHtml(draft.title)}" maxlength="200" autocomplete="off" autocapitalize="sentences" enterkeyhint="done">
     </label>
     <label class="toggle-row sheet-toggle">
@@ -856,7 +951,7 @@ function dependencyResultsHtml(sheet) {
 
 function renderTaskDependencyPicker(sheet, index) {
   const body = `<label class="field picker-search-field">
-      <span class="field-label">Buscar</span>
+      ${fieldLabel('search', 'Buscar')}
       <input class="input picker-search" type="search" name="dependencyQuery" data-dependency-search data-autofocus value="${escapeHtml(sheet.query || '')}" placeholder="Tarea o proyecto" autocomplete="off" spellcheck="false">
     </label>
     <button type="button" class="picker-row" data-action="choose-task-dependency" data-id="">
@@ -881,13 +976,13 @@ function renderIconPicker(sheet, index) {
 
 function renderFilters(sheet, index) {
   const body = `<div class="field">
-      <span class="field-label">Estados</span>
+      ${fieldLabel('status-active', 'Estados')}
       <div class="option-row">${PROJECT_STATUSES.map(
         (status) => `<button type="button" class="option-chip tone-${status.tone} ${settings.filter.statuses.includes(status.value) ? 'is-selected' : ''}" data-action="toggle-filter-status" data-value="${status.value}" aria-pressed="${settings.filter.statuses.includes(status.value)}">${icon(status.icon, 'tiny')}${escapeHtml(status.label)}</button>`,
       ).join('')}</div>
     </div>
     <div class="field">
-      <span class="field-label">Prioridades</span>
+      ${fieldLabel('flag', 'Prioridades')}
       <div class="option-row">
         <button type="button" class="option-chip tone-neutral ${settings.filter.priorities.includes(null) ? 'is-selected' : ''}" data-action="toggle-filter-priority" data-value="" aria-pressed="${settings.filter.priorities.includes(null)}">${icon('flag', 'tiny')}Sin Prioridad</button>
         ${PRIORITIES.map(
@@ -920,21 +1015,22 @@ function statusOptions(action, current) {
 function priorityOptions(action, current) {
   const options = [{ value: '', label: 'Sin Prioridad', tone: 'neutral' }, ...PRIORITIES];
   return options
-    .map(
-      (option) => `<button type="button" class="option-chip tone-${option.tone} ${(current || '') === option.value ? 'is-selected' : ''}" data-action="${action}" data-value="${option.value}" aria-pressed="${(current || '') === option.value}">${icon('flag', 'tiny')}${escapeHtml(option.label)}</button>`,
-    )
+    .map((option) => {
+      const selected = (current || '') === option.value;
+      return `<button type="button" class="option-chip priority-option tone-${option.tone} ${selected ? 'is-selected' : ''}" data-action="${action}" data-value="${option.value}" aria-pressed="${selected}">
+        <span class="priority-option-flag">${icon('flag', 'tiny')}</span>
+        <span class="priority-option-label">${escapeHtml(option.label)}</span>
+        ${selected ? icon('check', 'priority-option-check') : ''}
+      </button>`;
+    })
     .join('');
 }
 
-/** La misma prioridad, como desplegable para la hoja ancha de escritorio. */
-function prioritySelectOptions(current) {
-  const options = [{ value: '', label: 'Sin Prioridad' }, ...PRIORITIES];
-  return options
-    .map(
-      (option) => `<option value="${escapeHtml(option.value)}" ${(current || '') === option.value ? 'selected' : ''}>${escapeHtml(option.label)}</option>`,
-    )
-    .join('');
+/** Rótulo de campo con el mismo ícono de línea en toda la app. */
+function fieldLabel(iconName, text, { optional = false } = {}) {
+  return `<span class="field-label"><span class="field-label-text">${icon(iconName, 'label-icon')}${escapeHtml(text)}</span>${optional ? '<span class="optional">Opcional</span>' : ''}</span>`;
 }
+
 
 // Opciones de pickers
 
@@ -1048,6 +1144,12 @@ function bindEvents() {
   window.addEventListener('resize', () => {
     positionSearchPanel();
     positionEmojiPopup();
+    if (
+      searchState.mobileOpen &&
+      window.matchMedia('(min-width: 900px) and (min-height: 520px)').matches
+    ) {
+      closeMobileSearch();
+    }
   });
   window.addEventListener('scroll', positionEmojiPopup, true);
   window.addEventListener('hashchange', handleHashChange);
@@ -1107,7 +1209,13 @@ function onDocumentClick(event) {
 
 function onFocusIn(event) {
   const target = event.target;
-  if (!(target instanceof HTMLElement) || target.id !== 'global-search') return;
+  if (!(target instanceof HTMLElement)) return;
+  if (target.id === 'mobile-search-input') {
+    mobileSearchActive = true;
+    updateMobileSearchUi();
+    return;
+  }
+  if (target.id !== 'global-search') return;
   searchState.open = true;
   updateSearchUi();
 }
@@ -1198,14 +1306,6 @@ function onChange(event) {
     }
     return;
   }
-  if (target.matches('[data-task-priority]')) {
-    const sheet = sheets[sheets.length - 1];
-    if (sheet && sheet.type === 'task') {
-      sheet.draft.priority = target.value || null;
-      if (sheet.error) sheet.error = null;
-    }
-    return;
-  }
   if (target.matches('[data-action="item-done-field"]')) {
     const sheet = sheets[sheets.length - 1];
     if (sheet && sheet.type === 'item') sheet.draft.done = target.checked;
@@ -1220,6 +1320,14 @@ function onInput(event) {
     searchState.open = true;
     searchState.activeIndex = 0;
     updateSearchUi();
+    return;
+  }
+  if (target.id === 'mobile-search-input') {
+    searchState.query = target.value;
+    searchState.open = true;
+    searchState.activeIndex = 0;
+    searchState.results = buildSearchResults(data, searchState.query);
+    updateMobileSearchUi();
     return;
   }
   if (target.matches('[data-dependency-search]')) {
@@ -1302,6 +1410,39 @@ function onKeyDown(event) {
   }
 
   const target = event.target;
+  if (target instanceof HTMLElement && target.id === 'mobile-search-input') {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const count = searchState.results.length;
+      if (!count) return;
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      const next =
+        searchState.activeIndex < 0
+          ? 0
+          : (searchState.activeIndex + step + count) % count;
+      searchState.activeIndex = next;
+      updateMobileSearchUi();
+      const active = mobileSearchRoot.querySelector('.search-result.is-active');
+      if (active) active.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      const result =
+        searchState.results[searchState.activeIndex] || searchState.results[0];
+      if (!result) return;
+      const element = mobileSearchRoot.querySelector(
+        `[data-action="search-open"][data-kind="${result.kind}"][data-id="${cssEscape(result.id)}"]`,
+      );
+      if (element) openSearchResult(element);
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeMobileSearch();
+      return;
+    }
+  }
   if (target instanceof HTMLElement && target.id === 'global-search') {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
@@ -1339,6 +1480,11 @@ function onKeyDown(event) {
   }
 
   if (event.key === 'Escape') {
+    if (searchState.mobileOpen) {
+      event.preventDefault();
+      closeMobileSearch();
+      return;
+    }
     if (searchState.open) {
       event.preventDefault();
       searchState.open = false;
@@ -1502,8 +1648,24 @@ function handleAction(action, element, event) {
   const id = element.dataset.id || null;
   switch (action) {
     case 'tab':
+      if (element.dataset.tab === 'search') {
+        openMobileSearch();
+        return;
+      }
       navigate(element.dataset.tab);
       return;
+    case 'close-mobile-search':
+      closeMobileSearch();
+      return;
+    case 'clear-mobile-search': {
+      searchState.query = '';
+      searchState.results = [];
+      searchState.activeIndex = 0;
+      updateMobileSearchUi();
+      const input = mobileSearchRoot.querySelector('#mobile-search-input');
+      if (input) input.focus();
+      return;
+    }
     case 'back':
       goBack();
       return;

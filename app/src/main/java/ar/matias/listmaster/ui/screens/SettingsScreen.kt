@@ -62,6 +62,8 @@ fun SettingsScreen(
     onThemeChange: (ThemeMode) -> Unit,
     onExport: () -> Unit,
     onImport: () -> Unit,
+    trashCount: Int,
+    onOpenTrash: () -> Unit,
     webSession: WebSession.Snapshot?,
     onStartWebSession: (Int) -> Unit,
     onStopWebSession: () -> Unit,
@@ -137,6 +139,20 @@ fun SettingsScreen(
                 title = stringResource(R.string.action_import),
                 body = stringResource(R.string.settings_import_help),
                 onClick = onImport,
+            )
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+            DataRow(
+                iconRes = R.drawable.ic_delete,
+                title = stringResource(R.string.settings_trash),
+                body = if (trashCount == 0) {
+                    stringResource(R.string.settings_trash_empty)
+                } else {
+                    stringResource(R.string.settings_trash_count, trashCount)
+                },
+                onClick = onOpenTrash,
             )
         }
 

@@ -6,11 +6,13 @@ Es una app Android propia. Los datos quedan en el celular, sin cuenta ni servido
 
 ## Estado
 
-**Versión 2.6.0.** La app está completa según el alcance acordado:
+**Versión 2.8.0.** La app está completa según el alcance acordado:
 
 - Proyectos con subproyectos hasta tres niveles, estados, prioridad opcional, ícono propio o emoji y un **objetivo** de texto libre para recordar para qué existe.
 - Listado de proyectos y listas en registros compactos que se despliegan en el lugar, con “Expandir Todo” / “Colapsar Todo”.
-- Tareas con fecha opcional, descripción, prioridad, ubicación (solo se ven y editan al abrir la tarea) y **dependencia de otra tarea**: puede ser de cualquier proyecto o lista, no se permiten círculos y la tarea queda bloqueada hasta que la previa esté hecha. La ubicación sugiere lugares y muestra un mini-mapa oscuro con internet. Dentro de cada proyecto y en Pendientes las más importantes van arriba.
+- Tareas con fecha opcional, descripción, prioridad, ubicación (solo se ven y editan al abrir la tarea) y **dependencia de otra tarea**: puede ser de cualquier proyecto o lista, no se permiten círculos y la tarea queda bloqueada hasta que la previa esté hecha. La ubicación sugiere lugares y muestra una tarjeta con enlace para abrir el punto en el mapa; no pide mosaicos, así no depende de la política de uso de OpenStreetMap y no queda un recuadro roto. Dentro de cada proyecto y en Pendientes las más importantes van arriba.
+- **Búsqueda global en Android**: una pestaña con lupa que encuentra proyectos, listas, tareas e ítems ignorando mayúsculas y acentos, muestra el camino completo y abre el detalle ya enfocado.
+- **Papelera en Android y PWA**: todo lo que se elimina queda 30 días (máximo 100 elementos), se puede restaurar o borrar para siempre, y viaja en el respaldo JSON con el mismo formato en las dos plataformas.
 - Una tarea se puede mover a otro proyecto desde su detalle, sin perder título, fecha, descripción, prioridad, ubicación ni estado.
 - Pendientes es la pantalla de inicio.
 - Pestaña **Pendientes**: todas las tareas sin hacer en una sola lista, agrupadas por proyecto y subproyecto; desde ahí se completan, editan, agregan (con “+” por proyecto, una tras otra) y borran. Solo aparecen proyectos **Activos**: pausa, postergados, terminados y cancelados quedan afuera.
@@ -19,13 +21,13 @@ Es una app Android propia. Los datos quedan en el celular, sin cuenta ni servido
 - Proyectos ordenados solos por prioridad (Alta, Media, Baja, sin prioridad) y filtro por estado y prioridad que queda guardado.
 - Los subproyectos se pueden pasar a otro padre, siempre dentro de su mismo proyecto principal.
 - Listas simples, vinculadas o no a un proyecto; las tareas hechas se ocultan con un interruptor y la vista previa muestra primero las pendientes.
-- **PWA de escritorio 2.6.0**: formulario de tarea ancho a dos columnas con prioridad desplegable, atajo `F2` para editar lo abierto, papelera con restauración, atajos configurables (incluido `Ctrl`/`⌘` + `Enter` para guardar), dependencias entre tareas de cualquier proyecto con buscador, objetivo de proyecto multilínea y editable en el lugar, selección múltiple por mantener presionado con barra de acciones, prioridad y estado con desplegable flotante, arrastre entre proyectos, autocompletado de emoji y migas de pan.
+- **PWA de escritorio 2.8.0**: formulario de tarea ancho a dos columnas con prioridad en tarjetas seleccionables, todos los campos con su ícono, ubicación con pin dentro del campo y vista previa con enlace al mapa, búsqueda móvil con la lupa del nav, atajo `F2` para editar lo abierto, papelera con restauración, atajos configurables (incluido `Ctrl`/`⌘` + `Enter` para guardar), dependencias entre tareas de cualquier proyecto con buscador, objetivo de proyecto multilínea y editable en el lugar, selección múltiple por mantener presionado con barra de acciones, estado con desplegable flotante, arrastre entre proyectos, autocompletado de emoji y migas de pan.
 - Las tareas de lista tachadas conservan su lugar: solo las pendientes se reordenan arrastrando, con scroll automático cerca de los bordes y un acomodo animado entre filas.
 - Progreso calculado sobre el árbol de proyectos, sin contar listas.
 - Export e import JSON con nombres de campo en español, validado y atómico.
 - Tema claro, oscuro o del sistema, guardado en el celular.
 - Base monocroma (blanco, negro y grises) con color semántico en prioridad, estado y progreso; detalle fiel a la tarjeta de referencia.
-- Sin cuenta, sin nube, sin analytics ni permisos de almacenamiento. El permiso de red se usa para servir la Sesión Web dentro de la red local y, si escribís una ubicación con internet, para pedir sugerencias a OpenStreetMap (Nominatim) y traer el mini-mapa. Esos pedidos llevan solo el texto que buscás, nunca el resto de tus datos.
+- Sin cuenta, sin nube, sin analytics ni permisos de almacenamiento. El permiso de red se usa para servir la Sesión Web dentro de la red local y, si escribís una ubicación con internet, para pedir sugerencias a OpenStreetMap (Nominatim). Esos pedidos llevan solo el texto que buscás, nunca el resto de tus datos.
 
 El APK listo para instalar se publica como **`listmaster.apk`** en la raíz del repo y, además, en la release de GitHub de la versión actual. El archivo de la raíz **sí se versiona**: es la copia que se puede descargar aunque falle la CI. Los demás APKs (debug, `app-release.apk`) quedan ignorados.
 
@@ -47,7 +49,7 @@ El archivo **`list-master-import.json`** es un respaldo listo para importar: tra
 | Pruebas | JUnit 4 + Robolectric + `kotlinx-coroutines-test` en Android; `node:test` en la PWA |
 | Publicación | APK Android firmado con una clave fija versionada (`keystore/listmaster.jks`); PWA estática en GitHub Pages mediante `.github/workflows/pages.yml` |
 
-No hay backend, cuentas, analytics ni CDN. La PWA no tiene dependencias: se sirve tal como está. La única excepción es la **Sesión Web**, donde el propio celular sirve la PWA dentro de la red local por un rato. Para la ubicación, el buscador usa Nominatim y los mosaicos del mapa vienen de OpenStreetMap, oscurecidos para acompañar el tema; si esos pedidos fallan, la ubicación se sigue pudiendo escribir a mano.
+No hay backend, cuentas, analytics ni CDN. La PWA no tiene dependencias: se sirve tal como está. La única excepción es la **Sesión Web**, donde el propio celular sirve la PWA dentro de la red local por un rato. Para la ubicación, el buscador usa Nominatim; el mapa no se embebe: el lugar elegido se muestra como tarjeta y se abre en OpenStreetMap con un toque, así que no hay mosaicos que puedan bloquearse. Si esos pedidos fallan, la ubicación se sigue pudiendo escribir a mano.
 
 ## Cómo está pensada
 
@@ -140,7 +142,7 @@ Cubre las mismas reglas de dominio y la compatibilidad del JSON con Android.
 
 ## Respaldo
 
-El único respaldo es el export manual desde **Ajustes → Exportar Todo**. Genera un JSON con proyectos, tareas y listas. **Importar JSON** reemplaza todo el contenido después de validar el archivo; la app pide confirmación y ofrece exportar primero.
+El único respaldo es el export manual desde **Ajustes → Exportar Todo**. Genera un JSON con proyectos, tareas, listas y papelera. **Importar JSON** reemplaza todo el contenido después de validar el archivo; la app pide confirmación y ofrece exportar primero.
 
 El respaldo automático de Android está desactivado (`allowBackup="false"`) para que los datos no salgan del celular.
 
@@ -154,7 +156,7 @@ Regla: **un cambio terminado se versiona, se prueba, se commitea, se pushea y se
 | --- | --- | --- |
 | Android | `app/build.gradle.kts` | `versionCode` +1 y `versionName` nuevo |
 | PWA, cambio de producto | `pwa/js/app.js` y `pwa/package.json` | Misma `APP_VERSION` / `version` que Android |
-| Shell de la PWA | `pwa/sw.js` | Subir `CACHE_VERSION` (por ejemplo `2.6.0-r1`) |
+| Shell de la PWA | `pwa/sw.js` | Subir `CACHE_VERSION` (por ejemplo `2.8.0-r1`) |
 | Solo documentación | — | No se toca la versión |
 
 Reglas prácticas:

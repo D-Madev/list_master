@@ -9,6 +9,7 @@ import ar.matias.listmaster.domain.model.AppData
 import ar.matias.listmaster.domain.model.Priority
 import ar.matias.listmaster.domain.model.Project
 import ar.matias.listmaster.domain.model.ProjectStatus
+import ar.matias.listmaster.domain.model.TrashKind
 import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
@@ -68,6 +69,72 @@ class RepositoryTest {
         assertEquals(1, data.lists.size)
         assertNull(data.lists.single().projectId)
         assertEquals(1, data.lists.single().items.size)
+    }
+
+    @Test
+    fun `borrar una tarea la guarda en la papelera y se puede restaurar`() = runBlocking {
+        val project = repository.createProject("Proyecto")
+        tick()
+        val task = repository.createTask(project, "Llamar al plomero", dueDate = null)
+
+        repository.deleteTask(task)
+
+        val afterDelete = repository.snapshot()
+        assertTrue(afterDelete.tasks.isEmpty())
+        assertEquals(1, afterDelete.trash.size)
+        assertEquals(TrashKind.TASK, afterDelete.trash.single().kind)
+        assertEquals("Llamar al plomero", afterDelete.trash.single().title)
+
+        repository.restoreTrashEntry(afterDelete.trash.single().id)
+
+        val restored = repository.snapshot()
+        assertEquals(listOf("Llamar al plomero"), restored.tasks.map { it.title })
+        assertTrue(restored.trash.isEmpty())
+    }
+
+    @Test
+    fun `restaurar un proyecto devuelve su arbol, tareas y listas vinculadas`() = runBlocking {
+        val root = repository.createProject("Casa")
+        tick()
+        val child = repository.createProject("Cocina", parentId = root)
+        tick()
+        repository.createTask(child, "Cambiar la canilla", dueDate = null)
+        tick()
+        val list = repository.createList("Compras", projectId = child)
+        tick()
+        repository.addListItem(list, "Pintura")
+
+        repository.deleteProject(root)
+        val entry = repository.snapshot().trash.single()
+        assertEquals(TrashKind.PROJECT, entry.kind)
+
+        repository.restoreTrashEntry(entry.id)
+
+        val restored = repository.snapshot()
+        assertEquals(listOf("Casa", "Cocina"), restored.projects.map { it.title })
+        val cocina = restored.projects.first { it.title == "Cocina" }
+        assertEquals("Casa", restored.projects.first { it.id == cocina.parentId }.title)
+        assertEquals(listOf("Cambiar la canilla"), restored.tasks.map { it.title })
+        // La papelera guarda qué listas estaban vinculadas al árbol; al
+        // restaurar vuelven al proyecto raíz, igual que en la PWA.
+        assertEquals(root, restored.lists.single().projectId)
+        assertEquals(listOf("Pintura"), restored.lists.single().items.map { it.title })
+        assertTrue(restored.trash.isEmpty())
+    }
+
+    @Test
+    fun `vaciar la papelera borra todo sin tocar los datos`() = runBlocking {
+        val project = repository.createProject("Proyecto")
+        tick()
+        val task = repository.createTask(project, "Tarea", dueDate = null)
+        repository.deleteTask(task)
+
+        repository.emptyTrash()
+
+        val data = repository.snapshot()
+        assertEquals(listOf("Proyecto"), data.projects.map { it.title })
+        assertTrue(data.tasks.isEmpty())
+        assertTrue(data.trash.isEmpty())
     }
 
     @Test

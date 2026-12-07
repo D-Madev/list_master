@@ -1,46 +1,35 @@
 package ar.matias.listmaster.ui.components
 
-import android.graphics.BitmapFactory
-import android.util.LruCache
-import androidx.compose.foundation.Canvas
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import ar.matias.listmaster.BuildConfig
+import ar.matias.listmaster.R
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.floor
-import kotlin.math.ln
-import kotlin.math.roundToInt
-import kotlin.math.tan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -53,17 +42,13 @@ data class PlaceSuggestion(
 )
 
 /**
- * Búsqueda de lugares y mosaicos del mapa. Usa Nominatim y OpenStreetMap, así
- * que sólo funciona con internet; si no hay red devuelve listas vacías y la
- * ubicación se puede escribir a mano igual.
+ * Búsqueda de lugares con Nominatim. Sólo funciona con internet; si no hay red
+ * devuelve listas vacías y la ubicación se puede escribir a mano igual.
  */
 object PlaceSearch {
 
     private const val SEARCH_URL = "https://nominatim.openstreetmap.org/search"
-    private const val TILE_URL = "https://tile.openstreetmap.org"
     private val USER_AGENT = "ListMaster-Android/${BuildConfig.VERSION_NAME} (app personal)"
-
-    private val tileCache = LruCache<String, ImageBitmap>(48)
 
     suspend fun search(query: String, limit: Int = 5): List<PlaceSuggestion> {
         val clean = query.trim()
@@ -115,192 +100,66 @@ object PlaceSearch {
             setRequestProperty("User-Agent", USER_AGENT)
             setRequestProperty("Accept", "application/json")
         }
-
-    /** Mosaicos alrededor del punto; el mapa dibuja sólo los que llegan. */
-    suspend fun tiles(lat: Double, lon: Double, zoom: Int = 17): Map<TileRef, ImageBitmap> =
-        withContext(Dispatchers.IO) {
-            val centerX = lonToTile(lon, zoom)
-            val centerY = latToTile(lat, zoom)
-            val baseX = floor(centerX).toInt()
-            val baseY = floor(centerY).toInt()
-            val limit = 1 shl zoom
-            val result = mutableMapOf<TileRef, ImageBitmap>()
-            for (dx in -1..1) {
-                for (dy in -1..1) {
-                    val x = baseX + dx
-                    val y = baseY + dy
-                    if (x < 0 || y < 0 || x >= limit || y >= limit) continue
-                    val image = tile(zoom, x, y) ?: continue
-                    result[TileRef(zoom, x, y)] = image
-                }
-            }
-            result
-        }
-
-    private fun tile(zoom: Int, x: Int, y: Int): ImageBitmap? {
-        val key = "$zoom/$x/$y"
-        tileCache.get(key)?.let { return it }
-        return runCatching {
-            val connection = open("$TILE_URL/$key.png")
-            try {
-                if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
-                val bitmap = connection.inputStream.use { BitmapFactory.decodeStream(it) }
-                bitmap?.asImageBitmap()?.also { tileCache.put(key, it) }
-            } finally {
-                connection.disconnect()
-            }
-        }.getOrNull()
-    }
-
-    internal fun lonToTile(lon: Double, zoom: Int): Double {
-        val limit = (1 shl zoom).toDouble()
-        return (lon.coerceIn(-180.0, 180.0) + 180.0) / 360.0 * limit
-    }
-
-    internal fun latToTile(lat: Double, zoom: Int): Double {
-        val limit = (1 shl zoom).toDouble()
-        val clamped = lat.coerceIn(-MAX_LATITUDE, MAX_LATITUDE)
-        val radians = clamped * PI / 180.0
-        return (1.0 - ln(tan(radians) + 1.0 / cos(radians)) / PI) / 2.0 * limit
-    }
-
-    private const val MAX_LATITUDE = 85.05112878
 }
 
-data class TileRef(val zoom: Int, val x: Int, val y: Int)
-
 /**
- * Oscurece los mosaicos estándar de OpenStreetMap: invierte los colores y gira
- * el tono, así el mapa acompaña el tema oscuro y los parques quedan en verde
- * oscuro. El pin se dibuja después, por eso conserva su rojo.
- */
-private val DarkMapFilter = ColorFilter.colorMatrix(
-    ColorMatrix(
-        floatArrayOf(
-            0.3859f, -1.1196f, -0.1127f, 0f, 226.032f,
-            -0.3335f, -0.4001f, -0.1127f, 0f, 226.032f,
-            -0.3335f, -1.1196f, 0.6067f, 0f, 226.032f,
-            0f, 0f, 0f, 1f, 0f,
-        ),
-    ),
-)
-
-/**
- * Vista previa del mapa del lugar elegido. Pinta unos mosaicos de
- * OpenStreetMap con un marcador en el centro y la atribución que pide la
- * licencia. Sin conexión queda el pin sobre el fondo, sin inventar calles.
+ * Vista previa del lugar elegido. Es una tarjeta local, sin mosaicos: abre
+ * OpenStreetMap en el navegador o en la app de mapas. Así no depende de la
+ * política de uso de mosaicos y nunca queda un recuadro roto sin conexión.
  */
 @Composable
 fun LocationMiniMap(
     place: PlaceSuggestion,
     modifier: Modifier = Modifier,
 ) {
-    val tiles by produceState(
-        initialValue = emptyMap<TileRef, ImageBitmap>(),
-        key1 = place.lat,
-        key2 = place.lon,
-    ) {
-        value = PlaceSearch.tiles(place.lat, place.lon)
-    }
+    val context = LocalContext.current
     val shape = RoundedCornerShape(14.dp)
+    val lat = String.format(java.util.Locale.US, "%.6f", place.lat)
+    val lon = String.format(java.util.Locale.US, "%.6f", place.lon)
+    val url = "https://www.openstreetmap.org/?mlat=$lat&mlon=$lon#map=17/$lat/$lon"
+    val scheme = MaterialTheme.colorScheme
 
-    Box(
+    Row(
         modifier = modifier
-            .height(150.dp)
+            .fillMaxWidth()
             .clip(shape)
-            .background(Color(0xFF1D201F))
-            .border(1.dp, MaterialTheme.colorScheme.outline, shape),
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            // Siempre dibujamos el fondo oscuro y el pin, aunque aún no carguen los mosaicos
-            drawPin(
-                tip = Offset(size.width / 2f, size.height / 2f),
-                height = 30.dp.toPx(),
-                color = Color(0xFFC2403A),
-            )
-            if (tiles.isNotEmpty()) {
-                drawTiles(place, tiles)
-            } else {
-                // Fallback: mostrar una X centered cuando no hay mosaicos disponibles
-                val center = Offset(size.width / 2f, size.height / 2f)
-                // Dibujar una X usando las funciones de dibujo de Compose
-                drawLine(
-                    start = center - Offset(60f, 60f),
-                    end = center + Offset(60f, 60f),
-                    color = Color(0xFF888888).copy(alpha = 0.5f),
-                    strokeWidth = 2f,
-                )
-                drawLine(
-                    start = center - Offset(60f, -60f),
-                    end = center + Offset(60f, -60f),
-                    color = Color(0xFF888888).copy(alpha = 0.5f),
-                    strokeWidth = 2f,
-                )
+            .background(scheme.surfaceVariant)
+            .border(1.dp, scheme.outline, shape)
+            .clickable {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                runCatching { context.startActivity(intent) }
             }
-        }
-        Text(
-            text = "© OpenStreetMap",
-            fontSize = 9.sp,
-            color = Color(0xFF303030),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
             modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(6.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(Color.White.copy(alpha = 0.82f))
-                .padding(horizontal = 4.dp, vertical = 1.dp),
-        )
-    }
-}
-
-private fun DrawScope.drawTiles(
-    place: PlaceSuggestion,
-    tiles: Map<TileRef, ImageBitmap>,
-) {
-    val zoom = tiles.keys.first().zoom
-    // Un mosaico cubre el alto del recuadro; a lo ancho entran dos y un poco.
-    val scale = size.height / 256f
-    val centerX = PlaceSearch.lonToTile(place.lon, zoom) * 256.0
-    val centerY = PlaceSearch.latToTile(place.lat, zoom) * 256.0
-    val tileSize = 256f * scale
-    val halfWidth = size.width / 2f
-    val halfHeight = size.height / 2f
-
-    tiles.forEach { (ref, image) ->
-        val left = ((ref.x * 256.0 - centerX) * scale).toFloat() + halfWidth
-        val top = ((ref.y * 256.0 - centerY) * scale).toFloat() + halfHeight
-        if (left > size.width || top > size.height || left + tileSize < 0f || top + tileSize < 0f) {
-            return@forEach
+                .size(40.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(scheme.primary),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_place),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = scheme.onPrimary,
+            )
         }
-        drawImage(
-            image = image,
-            srcOffset = IntOffset.Zero,
-            srcSize = IntSize(image.width, image.height),
-            dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
-            dstSize = IntSize(
-                (256f * scale).roundToInt().coerceAtLeast(1),
-                (256f * scale).roundToInt().coerceAtLeast(1),
-            ),
-            colorFilter = DarkMapFilter,
-            filterQuality = FilterQuality.Medium,
-        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = place.label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurface,
+                maxLines = 2,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "Abrir en mapas",
+                style = MaterialTheme.typography.labelMedium,
+                color = scheme.primary,
+            )
+        }
     }
-}
-
-/** Pin clásico con la punta apoyada en [tip]. */
-private fun DrawScope.drawPin(tip: Offset, height: Float, color: Color) {
-    val radius = height * 0.32f
-    val centerY = tip.y - height + radius
-    val body = Path().apply {
-        moveTo(tip.x, tip.y)
-        lineTo(tip.x - radius * 0.78f, centerY + radius * 0.5f)
-        lineTo(tip.x + radius * 0.78f, centerY + radius * 0.5f)
-        close()
-    }
-    drawPath(body, color)
-    drawCircle(color = color, radius = radius, center = Offset(tip.x, centerY))
-    drawCircle(
-        color = Color.White,
-        radius = radius * 0.38f,
-        center = Offset(tip.x, centerY),
-    )
 }

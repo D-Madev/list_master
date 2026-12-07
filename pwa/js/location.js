@@ -1,21 +1,10 @@
-// Ubicación de una tarea: sugerencias con Nominatim y una vista previa con
-// mosaicos de OpenStreetMap. Sólo funciona con internet; si no hay red no se
-// muestra nada y el campo se puede escribir a mano como siempre.
+// Ubicación de una tarea: sugerencias con Nominatim y una vista previa del
+// lugar elegido. La vista previa es local (pin + nombre + enlace): no pide
+// mosaicos a OpenStreetMap, así que no depende de su política de uso ni deja
+// recuadros rotos cuando el servicio bloquea al navegador.
 
 const SEARCH_URL = 'https://nominatim.openstreetmap.org/search';
-const TILE_URL = 'https://tile.openstreetmap.org';
-const ZOOM = 17;
 const MAX_LABEL = 200;
-
-function tileX(lon, zoom) {
-  return ((lon + 180) / 360) * 2 ** zoom;
-}
-
-function tileY(lat, zoom) {
-  const clamped = Math.max(-85.05112878, Math.min(85.05112878, lat));
-  const radians = (clamped * Math.PI) / 180;
-  return ((1 - Math.log(Math.tan(radians) + 1 / Math.cos(radians)) / Math.PI) / 2) * 2 ** zoom;
-}
 
 async function searchPlaces(query, signal) {
   const url = `${SEARCH_URL}?format=jsonv2&limit=5&accept-language=es&q=${encodeURIComponent(query)}`;
@@ -42,66 +31,53 @@ async function searchPlaces(query, signal) {
     });
 }
 
+function pinIcon() {
+  return '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-10.4a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.4"/></svg>';
+}
+
+function externalIcon() {
+  return '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="m20 4-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
+}
+
+/**
+ * Pinta una tarjeta con el lugar y un enlace a OpenStreetMap. No usa mosaicos:
+ * es instantánea, funciona sin conexión y no queda con imágenes rotas.
+ */
 function renderMap(container, place) {
-  const width = container.clientWidth || 320;
-  const height = container.clientHeight || 150;
-  const tileSize = Math.max(110, Math.round(width / 2.4));
-  const scale = tileSize / 256;
-  const centerX = tileX(place.lon, ZOOM) * 256;
-  const centerY = tileY(place.lat, ZOOM) * 256;
-  const baseX = Math.floor(tileX(place.lon, ZOOM));
-  const baseY = Math.floor(tileY(place.lat, ZOOM));
-  const limit = 2 ** ZOOM;
-
-  let tilesLoaded = 0;
-  const totalTiles = 9; // 3x3 grid
-
-  for (let dx = -1; dx <= 1; dx += 1) {
-    for (let dy = -1; dy <= 1; dy += 1) {
-      const x = baseX + dx;
-      const y = baseY + dy;
-      if (x < 0 || y < 0 || x >= limit || y >= limit) continue;
-      const image = document.createElement('img');
-      image.className = 'location-tile';
-      image.src = `${TILE_URL}/${ZOOM}/${x}/${y}.png`;
-      image.alt = '';
-      image.decoding = 'async';
-      image.loading = 'lazy';
-      image.referrerPolicy = 'no-referrer';
-      image.style.width = `${tileSize}px`;
-      image.style.height = `${tileSize}px`;
-      image.style.left = `${((x * 256 - centerX) * scale + width / 2).toFixed(1)}px`;
-      image.style.top = `${((y * 256 - centerY) * scale + height / 2).toFixed(1)}px`;
-      image.onerror = () => {
-        // Este mosaico falló; después de un breve delay mostraremos un aviso
-        image.dataset.failed = 'true';
-      };
-      image.onload = () => {
-        tilesLoaded++;
-      };
-      container.appendChild(image);
-    }
-  }
-
-  // After a short delay, if some tiles still haven't loaded, show a fallback
-  setTimeout(() => {
-    const allFailed = container.querySelectorAll('.location-tile[data-failed="true"]').length === totalTiles;
-    if (allFailed || container.querySelectorAll('.location-tile[data-failed="true"]').length > 4) {
-      // Limpiar mosaicos fallidos y mostrar un mensaje simple
-      container.innerHTML = '<div style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--text-tertiary); font-size:12px;">Sin conexión de mapas</div>';
-    }
-  }, 3000);
+  const lat = Number(place.lat).toFixed(6);
+  const lon = Number(place.lon).toFixed(6);
+  const card = document.createElement('a');
+  card.className = 'location-map-card';
+  card.href = `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=17/${lat}/${lon}`;
+  card.target = '_blank';
+  card.rel = 'noopener noreferrer';
+  card.setAttribute('aria-label', `Abrir ${place.label} en OpenStreetMap`);
 
   const pin = document.createElement('span');
-  pin.className = 'location-pin';
+  pin.className = 'location-map-pin';
+  pin.innerHTML = pinIcon();
   pin.setAttribute('aria-hidden', 'true');
-  container.appendChild(pin);
+
+  const main = document.createElement('span');
+  main.className = 'location-map-main';
+
+  const label = document.createElement('span');
+  label.className = 'location-map-label';
+  label.textContent = place.label;
+
+  const hint = document.createElement('span');
+  hint.className = 'location-map-hint';
+  hint.innerHTML = `${externalIcon()}<span>Abrir en mapas</span>`;
+
+  main.append(label, hint);
+  card.append(pin, main);
+  container.replaceChildren(card);
 }
 
 /**
  * Engancha el campo de ubicación de la hoja de tarea: pide sugerencias al
- * escribir y pinta el mapa del lugar elegido. [onPick] avisa el texto final
- * para que el borrador de la hoja quede sincronizado.
+ * escribir y pinta la vista previa del lugar elegido. [onPick] avisa el texto
+ * final para que el borrador de la hoja quede sincronizado.
  */
 export function attachLocationField(root, onPick) {
   const input = root.querySelector('[data-location-input]');
@@ -122,9 +98,6 @@ export function attachLocationField(root, onPick) {
   };
 
   const showMap = (place) => {
-    // La atribución deja el recuadro con contenido: así se puede medir el
-    // ancho real antes de ubicar los mosaicos.
-    map.innerHTML = '<span class="location-credit">© OpenStreetMap</span>';
     renderMap(map, place);
   };
 
@@ -166,7 +139,7 @@ export function attachLocationField(root, onPick) {
     }, 550);
   });
 
-  // Una tarea que ya tenía ubicación muestra el mapa al abrirse.
+  // Una tarea que ya tenía ubicación muestra la vista previa al abrirse.
   const initial = input.value.trim();
   if (initial.length >= 3) {
     controller = new AbortController();

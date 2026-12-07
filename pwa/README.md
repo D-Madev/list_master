@@ -50,6 +50,8 @@ HTTPS sirve. Ver [DEPLOY.md](DEPLOY.md).
   propio o emoji, y un objetivo o descripción corta. Se expanden en el lugar y hay
   filtros por estado y prioridad.
 - **Listas**: listas y sublistas hasta tres niveles, vinculadas o no a un proyecto.
+- **Buscar**: en el celular se abre desde la lupa del nav; al escribir, el campo
+  sube y aparecen proyectos, listas, tareas e ítems con su camino completo.
 - **Ajustes**: tema claro/oscuro/sistema, atajos de teclado, papelera, exportar todo,
   importar JSON e instrucciones de instalación.
 
@@ -224,4 +226,4 @@ El flujo completo —versión, tests, commit, push, APK y caché— está en el
 
 ## Versión
 
-La PWA y el APK van en **2.6.0**. La interfaz nativa de Android ya incluye objetivo de proyecto y dependencias entre tareas, además del formulario de escritorio ancho y el atajo `F2`. El formato de respaldo sigue siendo compatible.
+La PWA y el APK van en **2.8.0**. La búsqueda con lupa, la papelera transversal y la tarjeta de ubicación (sin mosaicos) están en las dos plataformas. La interfaz nativa de Android ya incluye objetivo de proyecto y dependencias entre tareas, además del formulario de escritorio ancho y el atajo `F2`. El formato de respaldo sigue siendo compatible.

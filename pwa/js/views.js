@@ -57,16 +57,19 @@ export function renderNav(route, search = null, shortcuts = null) {
     { key: 'pending', label: 'Pendientes', icon: 'check-list' },
     { key: 'projects', label: 'Proyectos', icon: 'folder' },
     { key: 'lists', label: 'Listas', icon: 'list' },
+    { key: 'search', label: 'Buscar', icon: 'search', mobileOnly: true },
     { key: 'settings', label: 'Ajustes', icon: 'tune' },
   ];
   const active =
-    route.name === 'project'
-      ? 'projects'
-      : route.name === 'list'
-        ? 'lists'
-        : route.name === 'trash'
-          ? 'settings'
-          : route.name;
+    search?.mobileOpen
+      ? 'search'
+      : route.name === 'project'
+        ? 'projects'
+        : route.name === 'list'
+          ? 'lists'
+          : route.name === 'trash'
+            ? 'settings'
+            : route.name;
   return `<nav class="bottom-nav" aria-label="Navegación principal">
     <span class="nav-brand">
       <span class="nav-brand-mark" aria-hidden="true">${icon('check-list', 'brand-icon')}</span>
@@ -75,7 +78,7 @@ export function renderNav(route, search = null, shortcuts = null) {
     ${search ? renderSearchBox(search, shortcuts) : ''}
     ${tabs
       .map(
-        (tab) => `<button class="nav-item ${active === tab.key ? 'is-active' : ''}" data-action="tab" data-tab="${tab.key}" aria-current="${active === tab.key ? 'page' : 'false'}">${icon(tab.icon, 'nav-icon')}<span>${tab.label}</span></button>`,
+        (tab) => `<button class="nav-item ${tab.mobileOnly ? 'nav-item-mobile-only' : ''} ${active === tab.key ? 'is-active' : ''}" data-action="tab" data-tab="${tab.key}" aria-current="${active === tab.key ? 'page' : 'false'}">${icon(tab.icon, 'nav-icon')}<span>${tab.label}</span></button>`,
       )
       .join('')}
   </nav>`;
@@ -106,7 +109,7 @@ function renderSearchBox(search, shortcuts) {
   </div>`;
 }
 
-export function renderSearchResults(search) {
+export function renderSearchResults(search, { id = 'global-search-results', className = '' } = {}) {
   const query = String(search.query ?? '');
   const open = search.open && query.trim().length > 0;
   const results = Array.isArray(search.results) ? search.results : [];
@@ -120,7 +123,7 @@ export function renderSearchResults(search) {
         )
         .join('')
     : `<p class="search-empty">Sin coincidencias para «${escapeHtml(query.trim())}».</p>`;
-  return `<div id="global-search-results" class="search-results" role="listbox" aria-label="Resultados de búsqueda" ${open ? '' : 'hidden'}>${rows}</div>`;
+  return `<div id="${id}" class="search-results ${className}" role="listbox" aria-label="Resultados de búsqueda" ${open ? '' : 'hidden'}>${rows}</div>`;
 }
 
 function resultIcon(kind) {

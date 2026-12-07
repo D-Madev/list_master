@@ -2,6 +2,7 @@ package ar.matias.listmaster.domain.model
 
 import java.time.Instant
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 const val MAX_TITLE_LENGTH = 120
 const val MAX_ITEM_TITLE_LENGTH = 200
@@ -110,8 +111,48 @@ data class AppData(
     val projects: List<Project>,
     val tasks: List<Task>,
     val lists: List<TaskList>,
+    /** Elementos eliminados que todavía se pueden recuperar. */
+    val trash: List<TrashEntry> = emptyList(),
 ) {
     companion object {
         val EMPTY = AppData(emptyList(), emptyList(), emptyList())
     }
+}
+
+/** Días que un elemento eliminado queda recuperable. */
+const val TRASH_RETENTION_DAYS = 30L
+const val MAX_TRASH_ENTRIES = 100
+
+enum class TrashKind(val storedValue: String) {
+    TASK("task"),
+    PROJECT("project"),
+    LIST("list"),
+    ITEM("item"),
+    ;
+
+    companion object {
+        fun fromStored(value: String): TrashKind? = entries.firstOrNull { it.storedValue == value }
+    }
+}
+
+/**
+ * Elemento en la papelera. [payload] es el JSON con la copia completa de lo
+ * eliminado; se guarda tal cual para poder restaurarlo sin tocar lo que sigue
+ * en la base. Es el mismo formato que usa la PWA, así la sesión web y el
+ * respaldo se entienden entre plataformas.
+ */
+data class TrashEntry(
+    val id: String,
+    val kind: TrashKind,
+    val title: String,
+    val deletedAt: Instant,
+    val payload: String,
+) {
+    fun daysLeft(now: Instant = Instant.now()): Long {
+        val expires = deletedAt.plus(TRASH_RETENTION_DAYS, ChronoUnit.DAYS)
+        val millis = java.time.Duration.between(now, expires).toMillis()
+        return if (millis <= 0) 0 else (millis + 86_399_999) / 86_400_000
+    }
+
+    fun isExpired(now: Instant = Instant.now()): Boolean = daysLeft(now) <= 0
 }

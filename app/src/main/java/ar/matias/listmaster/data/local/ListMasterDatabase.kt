@@ -13,8 +13,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TaskEntity::class,
         ListEntity::class,
         ListItemEntity::class,
+        TrashEntryEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 abstract class ListMasterDatabase : RoomDatabase() {
@@ -22,6 +23,7 @@ abstract class ListMasterDatabase : RoomDatabase() {
     abstract fun taskDao(): TaskDao
     abstract fun listDao(): ListDao
     abstract fun listItemDao(): ListItemDao
+    abstract fun trashDao(): TrashDao
 
     companion object {
         const val NAME = "list_master.db"
@@ -108,6 +110,26 @@ abstract class ListMasterDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Papelera transversal. Tabla nueva sin claves foráneas: guarda copias
+         * JSON de lo eliminado para poder restaurarlo más tarde.
+         */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS trash (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        kind TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        deleted_at TEXT NOT NULL,
+                        payload TEXT NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
         fun create(context: Context): ListMasterDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
@@ -122,6 +144,7 @@ abstract class ListMasterDatabase : RoomDatabase() {
                     MIGRATION_5_6,
                     MIGRATION_6_7,
                     MIGRATION_7_8,
+                    MIGRATION_8_9,
                 )
                 .build()
     }

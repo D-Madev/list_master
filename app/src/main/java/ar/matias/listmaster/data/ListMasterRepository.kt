@@ -14,8 +14,12 @@ import ar.matias.listmaster.domain.model.MAX_SUBPROJECT_DEPTH
 import ar.matias.listmaster.domain.model.Priority
 import ar.matias.listmaster.domain.model.Project
 import ar.matias.listmaster.domain.model.ProjectStatus
+import ar.matias.listmaster.domain.model.MAX_TRASH_ENTRIES
+import ar.matias.listmaster.domain.model.TRASH_RETENTION_DAYS
 import ar.matias.listmaster.domain.model.Task
 import ar.matias.listmaster.domain.model.TaskList
+import ar.matias.listmaster.domain.model.TrashEntry
+import ar.matias.listmaster.domain.model.TrashKind
 import java.time.Instant
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -31,18 +35,21 @@ class ListMasterRepository(
     private val taskDao = db.taskDao()
     private val listDao = db.listDao()
     private val itemDao = db.listItemDao()
+    private val trashDao = db.trashDao()
 
     fun observeData(): Flow<AppData> = combine(
         projectDao.observeAll(),
         taskDao.observeAll(),
         listDao.observeAll(),
         itemDao.observeAll(),
-    ) { projects, tasks, lists, items ->
+        trashDao.observeAll(),
+    ) { projects, tasks, lists, items, trash ->
         val itemsByList = items.groupBy { it.listId }
         AppData(
             projects = projects.mapNotNull { it.toDomain() },
             tasks = TaskDependencies.clearMissing(tasks.map { it.toDomain() }),
             lists = lists.map { it.toDomain(itemsByList[it.id].orEmpty()) },
+            trash = trash.map { it.toDomain() },
         )
     }
 
@@ -52,6 +59,7 @@ class ListMasterRepository(
             projects = projectDao.getAll().mapNotNull { it.toDomain() },
             tasks = TaskDependencies.clearMissing(taskDao.getAll().map { it.toDomain() }),
             lists = listDao.getAll().map { it.toDomain(itemsByList[it.id].orEmpty()) },
+            trash = trashDao.getAll().map { it.toDomain() },
         )
     }
 
@@ -148,6 +156,19 @@ class ListMasterRepository(
     }
 
     suspend fun deleteProject(id: String) {
+        val projects = projectDao.getAll().mapNotNull { it.toDomain() }
+        val project = projects.firstOrNull { it.id == id } ?: return
+        val ids = ProjectTree.subtreeIds(id, projects)
+        val savedProjects = projects.filter { it.id in ids }
+        val savedTasks = taskDao.getAll().map { it.toDomain() }.filter { it.projectId in ids }
+        val linkedListIds = listDao.getAll()
+            .filter { it.projectId != null && it.projectId in ids }
+            .map { it.id }
+        pushTrash(
+            TrashKind.PROJECT,
+            project.title,
+            TrashCodec.project(id, savedProjects, savedTasks, linkedListIds),
+        )
         projectDao.delete(id)
         // El borrado en cascada se lleva las tareas del proyecto: las
         // dependencias de tareas de otros proyectos quedarían apuntando a la nada.
@@ -247,6 +268,9 @@ class ListMasterRepository(
     }
 
     suspend fun deleteTask(id: String) {
+        val entity = taskDao.getById(id) ?: return
+        val task = entity.toDomain()
+        pushTrash(TrashKind.TASK, task.title, TrashCodec.task(task))
         taskDao.delete(id)
         taskDao.clearDependents(id, now().toString())
     }
@@ -356,6 +380,12 @@ class ListMasterRepository(
     }
 
     suspend fun deleteList(id: String) {
+        val itemsByList = itemDao.getAll().groupBy { it.listId }
+        val lists = listDao.getAll().map { it.toDomain(itemsByList[it.id].orEmpty()) }
+        val list = lists.firstOrNull { it.id == id } ?: return
+        val ids = ListTree.subtreeIds(id, lists)
+        val saved = lists.filter { it.id in ids }
+        pushTrash(TrashKind.LIST, list.title, TrashCodec.list(id, saved))
         listDao.delete(id)
     }
 
@@ -392,6 +422,7 @@ class ListMasterRepository(
 
     suspend fun deleteListItem(id: String) {
         val item = itemDao.getById(id) ?: return
+        pushTrash(TrashKind.ITEM, item.title, TrashCodec.item(item.listId, item.toDomain()))
         itemDao.delete(id)
         touchList(item.listId)
     }
@@ -399,6 +430,192 @@ class ListMasterRepository(
     private suspend fun touchList(listId: String) {
         val list = listDao.getById(listId) ?: return
         listDao.upsert(list.copy(updatedAt = now().toString()))
+    }
+
+    // Papelera
+
+    suspend fun restoreTrashEntry(id: String) {
+        val entry = trashDao.getById(id)?.toDomain() ?: return
+        db.withTransaction {
+            when (entry.kind) {
+                TrashKind.TASK -> restoreTask(entry.payload)
+                TrashKind.PROJECT -> restoreProject(entry.payload)
+                TrashKind.LIST -> restoreList(entry.payload)
+                TrashKind.ITEM -> restoreItem(entry.payload)
+            }
+            trashDao.delete(id)
+        }
+    }
+
+    suspend fun deleteTrashEntry(id: String) {
+        trashDao.delete(id)
+    }
+
+    suspend fun emptyTrash() {
+        trashDao.deleteAll()
+    }
+
+    private suspend fun pushTrash(kind: TrashKind, title: String, payload: String) {
+        val entry = TrashEntry(
+            id = UUID.randomUUID().toString(),
+            kind = kind,
+            title = title.ifBlank { "Sin título" },
+            deletedAt = now(),
+            payload = payload,
+        )
+        trashDao.upsert(entry.toEntity())
+        pruneTrash()
+    }
+
+    private suspend fun pruneTrash() {
+        val cutoff = now().minus(TRASH_RETENTION_DAYS, ChronoUnit.DAYS)
+        trashDao.deleteOlderThan(cutoff.toString())
+        val all = trashDao.getAll()
+        if (all.size > MAX_TRASH_ENTRIES) {
+            all.drop(MAX_TRASH_ENTRIES).forEach { trashDao.delete(it.id) }
+        }
+    }
+
+    private suspend fun usedIds(): MutableSet<String> {
+        val used = mutableSetOf<String>()
+        projectDao.getAll().forEach { used.add(it.id) }
+        taskDao.getAll().forEach { used.add(it.id) }
+        listDao.getAll().forEach { used.add(it.id) }
+        itemDao.getAll().forEach { used.add(it.id) }
+        return used
+    }
+
+    private fun nextTrashTaskId(original: String, used: MutableSet<String>): String {
+        val id = if (original.isNotBlank() && original !in used) original else UUID.randomUUID().toString()
+        used.add(id)
+        return id
+    }
+
+    private suspend fun restoreTask(payload: String) {
+        val saved = TrashCodec.readTask(payload)
+        if (projectDao.getById(saved.projectId) == null) {
+            throw IllegalArgumentException(
+                "El proyecto de esa tarea ya no existe. Restaurá el proyecto primero.",
+            )
+        }
+        val used = usedIds()
+        val id = nextTrashTaskId(saved.id, used)
+        val dependsOn = saved.dependsOn?.takeIf { taskDao.getById(it) != null }
+        taskDao.upsert(
+            saved.copy(
+                id = id,
+                dependsOn = dependsOn,
+                description = saved.description.ifEmpty { "" },
+            ).toEntity(),
+        )
+    }
+
+    private suspend fun restoreProject(payload: String) {
+        val saved = TrashCodec.readProject(payload)
+        val used = usedIds()
+        val ids = mutableMapOf<String, String>()
+        saved.projects.forEach { project ->
+            ids[project.id] = nextTrashTaskId(project.id, used)
+        }
+
+        val restored = saved.projects.map { project ->
+            val mappedParent = project.parentId?.let { parentId ->
+                ids[parentId] ?: if (projectDao.getById(parentId) != null) parentId else null
+            }
+            project.copy(id = ids.getValue(project.id), parentId = mappedParent)
+        }
+        val byId = restored.associateBy { it.id }
+        val ordered = restored.sortedBy { project ->
+            var depth = 0
+            var parentId = project.parentId
+            while (parentId != null && parentId in byId) {
+                depth++
+                parentId = byId[parentId]?.parentId
+            }
+            depth
+        }
+        projectDao.insertAll(ordered.map { it.toEntity() })
+
+        val taskIds = mutableMapOf<String, String>()
+        saved.tasks.forEach { task -> taskIds[task.id] = nextTrashTaskId(task.id, used) }
+        val restoredTasks = saved.tasks.mapNotNull { task ->
+            val targetProjectId = ids[task.projectId] ?: task.projectId.takeIf {
+                projectDao.getById(it) != null
+            } ?: return@mapNotNull null
+            val dependsOn = task.dependsOn?.let { dependency ->
+                taskIds[dependency] ?: dependency.takeIf { taskDao.getById(it) != null }
+            }
+            task.copy(
+                id = taskIds.getValue(task.id),
+                projectId = targetProjectId,
+                dependsOn = dependsOn,
+            )
+        }
+        taskDao.insertAll(restoredTasks.map { it.toEntity() })
+
+        val rootId = saved.rootId?.let { ids[it] } ?: restored.firstOrNull()?.id
+        if (rootId != null) {
+            saved.linkedListIds.forEach { listId ->
+                listDao.getById(listId)?.let { list ->
+                    listDao.upsert(list.copy(projectId = rootId, updatedAt = now().toString()))
+                }
+            }
+        }
+        taskDao.clearOrphanDependencies()
+    }
+
+    private suspend fun restoreList(payload: String) {
+        val saved = TrashCodec.readList(payload)
+        val used = usedIds()
+        val ids = mutableMapOf<String, String>()
+        saved.lists.forEach { list -> ids[list.id] = nextTrashTaskId(list.id, used) }
+
+        val restored = saved.lists.map { list ->
+            val parentId = list.parentId?.let { parent ->
+                ids[parent] ?: if (listDao.getById(parent) != null) parent else null
+            }
+            list.copy(
+                id = ids.getValue(list.id),
+                parentId = parentId,
+                projectId = list.projectId?.takeIf { projectDao.getById(it) != null },
+            )
+        }
+        val byId = restored.associateBy { it.id }
+        val ordered = restored.sortedBy { list ->
+            var depth = 0
+            var parentId = list.parentId
+            while (parentId != null && parentId in byId) {
+                depth++
+                parentId = byId[parentId]?.parentId
+            }
+            depth
+        }
+        listDao.insertAll(ordered.map { it.toEntity() })
+
+        val items = mutableListOf<ar.matias.listmaster.data.local.ListItemEntity>()
+        saved.lists.forEach { original ->
+            val listId = ids.getValue(original.id)
+            original.items.forEach { item ->
+                val itemId = nextTrashTaskId(item.id, used)
+                items.add(item.copy(id = itemId).toEntity(listId))
+            }
+        }
+        if (items.isNotEmpty()) itemDao.insertAll(items)
+    }
+
+    private suspend fun restoreItem(payload: String) {
+        val saved = TrashCodec.readItem(payload)
+        if (listDao.getById(saved.listId) == null) {
+            throw IllegalArgumentException("La lista de ese ítem ya no existe.")
+        }
+        val used = usedIds()
+        val id = nextTrashTaskId(saved.item.id, used)
+        val position = itemDao.getAll()
+            .filter { it.listId == saved.listId }
+            .maxOfOrNull { it.position }
+            ?.plus(1) ?: 0
+        itemDao.upsert(saved.item.copy(id = id, position = position).toEntity(saved.listId))
+        touchList(saved.listId)
     }
 
     // Import
@@ -410,6 +627,7 @@ class ListMasterRepository(
             listDao.deleteAll()
             taskDao.deleteAll()
             projectDao.deleteAll()
+            trashDao.deleteAll()
 
             val orderedProjects = data.projects.sortedBy {
                 ProjectTree.depthOf(it.id, data.projects).coerceAtLeast(0)
@@ -434,6 +652,10 @@ class ListMasterRepository(
                 }
             }
             itemDao.insertAll(items)
+
+            if (data.trash.isNotEmpty()) {
+                trashDao.insertAll(data.trash.map { it.toEntity() })
+            }
         }
     }
 }

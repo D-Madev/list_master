@@ -46,12 +46,18 @@ import ar.matias.listmaster.ui.screens.PendingScreen
 import ar.matias.listmaster.ui.screens.ProjectDetailScreen
 import ar.matias.listmaster.ui.screens.ProjectFormScreen
 import ar.matias.listmaster.ui.screens.ProjectsScreen
+import ar.matias.listmaster.ui.screens.SearchScreen
 import ar.matias.listmaster.ui.screens.SettingsScreen
+import ar.matias.listmaster.ui.screens.TrashScreen
 import ar.matias.listmaster.ui.theme.ListMasterTheme
 import java.time.LocalDate
 
 private fun Screen.isTabScreen(): Boolean =
-    this is Screen.Projects || this is Screen.Pending || this is Screen.Lists || this is Screen.Settings
+    this is Screen.Projects ||
+        this is Screen.Pending ||
+        this is Screen.Lists ||
+        this is Screen.Search ||
+        this is Screen.Settings
 
 private enum class Tab(
     @StringRes val labelRes: Int,
@@ -61,6 +67,7 @@ private enum class Tab(
     Pending(R.string.nav_pending, R.drawable.ic_check_list, Screen.Pending),
     Projects(R.string.nav_projects, R.drawable.ic_folder, Screen.Projects),
     Lists(R.string.nav_lists, R.drawable.ic_list, Screen.Lists),
+    Search(R.string.nav_search, R.drawable.ic_search, Screen.Search),
     Settings(R.string.nav_settings, R.drawable.ic_tune, Screen.Settings),
 }
 
@@ -135,6 +142,7 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                     Screen.Projects -> Tab.Projects
                     Screen.Pending -> Tab.Pending
                     Screen.Lists -> Tab.Lists
+                    Screen.Search -> Tab.Search
                     Screen.Settings -> Tab.Settings
                     else -> null
                 }
@@ -275,11 +283,28 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                             modifier = contentModifier,
                         )
 
+                        Screen.Search -> SearchScreen(
+                            data = data,
+                            onOpenResult = viewModel::openSearchResult,
+                            modifier = contentModifier,
+                        )
+
+                        Screen.Trash -> TrashScreen(
+                            entries = data.trash,
+                            onBack = viewModel::back,
+                            onRestore = viewModel::restoreTrashEntry,
+                            onDelete = viewModel::deleteTrashEntry,
+                            onEmpty = viewModel::emptyTrash,
+                            modifier = contentModifier,
+                        )
+
                         Screen.Settings -> SettingsScreen(
                             themeMode = themeMode,
                             onThemeChange = viewModel::setThemeMode,
                             onExport = { launchExport() },
                             onImport = { importDialogOpen = true },
+                            trashCount = data.trash.size,
+                            onOpenTrash = viewModel::openTrash,
                             webSession = webSession,
                             onStartWebSession = viewModel::startWebSession,
                             onStopWebSession = viewModel::stopWebSession,
@@ -288,6 +313,7 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
 
                         is Screen.ProjectDetail -> ProjectDetailScreen(
                             projectId = current.projectId,
+                            focusTaskId = current.focusTaskId,
                             projects = data.projects,
                             tasks = data.tasks,
                             onBack = viewModel::back,
@@ -358,6 +384,7 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
 
                         is Screen.ListDetail -> ListDetailScreen(
                             listId = current.listId,
+                            focusItemId = current.focusItemId,
                             lists = data.lists,
                             projects = data.projects,
                             onBack = viewModel::back,

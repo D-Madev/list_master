@@ -17,6 +17,8 @@ import ar.matias.listmaster.domain.model.Project
 import ar.matias.listmaster.domain.model.ProjectStatus
 import ar.matias.listmaster.domain.model.Task
 import ar.matias.listmaster.domain.model.TaskList
+import ar.matias.listmaster.domain.model.TrashEntry
+import ar.matias.listmaster.domain.model.TrashKind
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
@@ -118,6 +120,25 @@ object BackupCodec {
             }
         })
 
+        if (data.trash.isNotEmpty()) {
+            root.add("papelera", JsonArray().apply {
+                data.trash.sortedWith(compareByDescending<TrashEntry> { it.deletedAt }.thenBy { it.id })
+                    .forEach { entry ->
+                        add(JsonObject().apply {
+                            addProperty("id", entry.id)
+                            addProperty("tipo", entry.kind.storedValue)
+                            addProperty("titulo", entry.title)
+                            addProperty("eliminado", entry.deletedAt.toString())
+                            add(
+                                "contenido",
+                                runCatching { JsonParser.parseString(entry.payload) }
+                                    .getOrElse { JsonObject() },
+                            )
+                        })
+                    }
+            })
+        }
+
         return gson.toJson(root) + "\n"
     }
 
@@ -204,7 +225,47 @@ object BackupCodec {
             }
         }
 
-        return AppData(projects = projects, tasks = tasks, lists = lists)
+        return AppData(
+            projects = projects,
+            tasks = tasks,
+            lists = lists,
+            trash = parseTrash(obj),
+        )
+    }
+
+    /**
+     * La papelera es opcional en el archivo: los respaldos viejos no la tienen.
+     * El contenido de cada elemento se conserva tal cual para que la PWA y el
+     * celular se puedan pasarlo sin reinterpretarlo.
+     */
+    private fun parseTrash(root: JsonObject): List<TrashEntry> {
+        val element = root.get("papelera") ?: return emptyList()
+        if (element.isJsonNull) return emptyList()
+        if (!element.isJsonArray) {
+            throw BackupException("El campo «papelera» tiene un tipo inválido.")
+        }
+        return element.asJsonArray.mapIndexed { index, item ->
+            val obj = item.requireObject("elemento ${index + 1} de la papelera")
+            val id = obj.optionalString("id")
+                ?: throw BackupException("Un elemento de la papelera no tiene id.")
+            val kind = obj.optionalString("tipo")?.let(TrashKind::fromStored)
+                ?: throw BackupException("La papelera tiene un tipo de elemento inválido.")
+            val title = obj.optionalString("titulo")?.trim().orEmpty().ifEmpty { "Sin título" }
+            val deletedAt = obj.optionalString("eliminado")?.let { raw ->
+                runCatching { Instant.parse(raw) }.getOrNull()
+            } ?: throw BackupException("Un elemento de la papelera tiene una fecha inválida.")
+            val content = obj.get("contenido")
+            if (content == null || !content.isJsonObject) {
+                throw BackupException("Un elemento de la papelera está dañado.")
+            }
+            TrashEntry(
+                id = id,
+                kind = kind,
+                title = title,
+                deletedAt = deletedAt,
+                payload = content.toString(),
+            )
+        }
     }
 
     /**

@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 class MigrationTest {
 
     @Test
-    fun `migrar de la version 2 a la 8 conserva proyectos, tareas y listas`() = runBlocking {
+    fun `migrar de la version 2 a la 9 conserva proyectos, tareas y listas`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "migration-test.db"
         context.deleteDatabase(name)
@@ -49,6 +49,7 @@ class MigrationTest {
                 ListMasterDatabase.MIGRATION_5_6,
                 ListMasterDatabase.MIGRATION_6_7,
                 ListMasterDatabase.MIGRATION_7_8,
+                ListMasterDatabase.MIGRATION_8_9,
             )
             .allowMainThreadQueries()
             .build()
@@ -64,6 +65,7 @@ class MigrationTest {
             assertEquals("MCU", data.lists.single().title)
             assertEquals("Iron Man", data.lists.single().items.single().title)
             assertEquals(null, data.lists.single().parentId)
+            assertTrue(data.trash.isEmpty())
         } finally {
             db.close()
             context.deleteDatabase(name)

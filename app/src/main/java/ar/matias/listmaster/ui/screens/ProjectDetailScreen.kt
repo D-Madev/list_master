@@ -28,9 +28,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -125,6 +127,7 @@ fun ProjectDetailScreen(
     onUpdateTask: (String, String, LocalDate?, String, Priority?, String, String, String?) -> Unit,
     onDeleteTask: (String) -> Unit,
     modifier: Modifier = Modifier,
+    focusTaskId: String? = null,
 ) {
     val project = projects.firstOrNull { it.id == projectId }
     var menuOpen by remember { mutableStateOf(false) }
@@ -132,7 +135,18 @@ fun ProjectDetailScreen(
     var priorityOpen by remember { mutableStateOf(false) }
     var deleteOpen by remember { mutableStateOf(false) }
     var taskEditor by remember { mutableStateOf<TaskEditor?>(null) }
+    var focusHandled by rememberSaveable(focusTaskId) { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
+
+    // Al llegar desde la búsqueda se abre la tarea pedida una sola vez.
+    LaunchedEffect(focusTaskId, tasks) {
+        if (focusHandled || focusTaskId == null) return@LaunchedEffect
+        val task = tasks.firstOrNull { it.id == focusTaskId }
+        if (task != null) {
+            taskEditor = TaskEditor(task.projectId, task)
+            focusHandled = true
+        }
+    }
 
     if (project == null) {
         Column(modifier = modifier.fillMaxSize()) {

@@ -11,6 +11,8 @@ import ar.matias.listmaster.data.BackupCodec
 import ar.matias.listmaster.data.BackupException
 import ar.matias.listmaster.data.ThemeMode
 import ar.matias.listmaster.data.remote.WebSession
+import ar.matias.listmaster.domain.SearchKind
+import ar.matias.listmaster.domain.SearchResult
 import ar.matias.listmaster.domain.model.AppData
 import ar.matias.listmaster.domain.model.Priority
 import ar.matias.listmaster.domain.model.ProjectFilter
@@ -232,12 +234,46 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         navigation.push(Screen.ListDetail(listId))
     }
 
+    /** Abre lo que se eligió en la búsqueda, con el detalle ya enfocado. */
+    fun openSearchResult(result: SearchResult) {
+        val current = data.value
+        when (result.kind) {
+            SearchKind.PROJECT -> navigation.push(Screen.ProjectDetail(result.id))
+            SearchKind.LIST -> navigation.push(Screen.ListDetail(result.id))
+            SearchKind.TASK -> {
+                val task = current.tasks.firstOrNull { it.id == result.id } ?: return
+                navigation.push(
+                    Screen.ProjectDetail(
+                        projectId = task.projectId,
+                        focusTaskId = task.id,
+                    ),
+                )
+            }
+
+            SearchKind.ITEM -> {
+                val list = current.lists.firstOrNull { list ->
+                    list.items.any { it.id == result.id }
+                } ?: return
+                navigation.push(
+                    Screen.ListDetail(
+                        listId = list.id,
+                        focusItemId = result.id,
+                    ),
+                )
+            }
+        }
+    }
+
     fun newList(parentId: String? = null) {
         navigation.push(Screen.ListForm(parentId = parentId))
     }
 
     fun editList(listId: String) {
         navigation.push(Screen.ListForm(listId = listId))
+    }
+
+    fun openTrash() {
+        navigation.push(Screen.Trash)
     }
 
     // Proyectos
@@ -398,5 +434,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun reorderListItems(listId: String, orderedIds: List<String>) {
         action { repository.reorderListChildren(listId, orderedIds) }
+    }
+
+    // Papelera
+
+    fun restoreTrashEntry(id: String) {
+        action {
+            repository.restoreTrashEntry(id)
+            notify("Restaurado. Volvió a donde estaba.")
+        }
+    }
+
+    fun deleteTrashEntry(id: String) {
+        action { repository.deleteTrashEntry(id) }
+    }
+
+    fun emptyTrash() {
+        action {
+            repository.emptyTrash()
+            notify("Papelera vacía.")
+        }
     }
 }

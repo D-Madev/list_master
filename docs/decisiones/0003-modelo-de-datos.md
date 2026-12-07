@@ -120,11 +120,19 @@ La exclusión de subárboles cancelados está implementada en `ProgressCalculato
 
 ## Borrado y vínculos
 
-- **Borrar proyecto:** borra en cascada sus subproyectos y todas sus tareas. Las listas vinculadas **no** se borran: quedan sueltas (`proyecto_id = null`). Se confirma con el texto exacto de `DESIGN.md`.
-- **Borrar tarea:** hard delete. *Propuesta:* confirmación simple para todas, para no agregar un sistema de undo en el MVP.
-- **Borrar lista:** borra sus ítems. Confirmación.
-- **Borrar ítem:** hard delete; sin confirmación (es un ítem, no una estructura).
-- No hay papelera ni “soft delete” en el MVP. El respaldo JSON es la red de seguridad.
+- **Borrar proyecto:** mueve a la **papelera** el proyecto, sus subproyectos y todas sus tareas. Las listas vinculadas **no** se borran: quedan sueltas (`proyecto_id = null`) y se vuelven a vincular al proyecto raíz si se restaura. Se confirma con el texto exacto de `DESIGN.md`.
+- **Borrar tarea:** va a la papelera con una copia completa de sus datos.
+- **Borrar lista:** va a la papelera con sus ítems. Confirmación.
+- **Borrar ítem:** va a la papelera; sin confirmación (es un ítem, no una estructura).
+
+## Papelera
+
+- Es transversal: existe en Android y en la PWA, y viaja dentro de la Sesión Web y del respaldo JSON.
+- Cada elemento guarda `{ id, tipo, titulo, eliminado, contenido }`; `contenido` es la copia JSON de lo eliminado (`task`, `projects` + `tasks` + `linkedListIds`, `lists` o `listId` + `item`).
+- Se conserva **30 días** y como máximo **100 elementos**; al superar cualquiera de los dos límites se descarta lo más viejo.
+- Restaurar un proyecto devuelve su árbol y sus tareas. Las listas que estaban vinculadas vuelven al proyecto raíz restaurado, igual que en la PWA.
+- Restaurar una tarea o ítem cuyo padre ya no existe muestra un error claro; no se inventa un destino.
+- La papelera se puede vaciar a mano. Vaciar o borrar un elemento es definitivo.
 
 ## Export
 

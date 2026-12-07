@@ -50,6 +50,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.withFrameNanos
@@ -115,13 +116,27 @@ fun ListDetailScreen(
     onAddSublist: (String) -> Unit,
     onOpenSublist: (String) -> Unit,
     modifier: Modifier = Modifier,
+    focusItemId: String? = null,
 ) {
     val list = lists.firstOrNull { it.id == listId }
     var menuOpen by remember { mutableStateOf(false) }
     var deleteOpen by remember { mutableStateOf(false) }
     var editingItem by remember { mutableStateOf<ListItem?>(null) }
     var newItem by remember { mutableStateOf("") }
+    var focusHandled by rememberSaveable(focusItemId) { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
+
+    // Al llegar desde la búsqueda se abre el ítem pedido una sola vez.
+    LaunchedEffect(focusItemId, lists) {
+        if (focusHandled || focusItemId == null) return@LaunchedEffect
+        val item = lists.firstOrNull { it.id == listId }
+            ?.items
+            ?.firstOrNull { it.id == focusItemId }
+        if (item != null) {
+            editingItem = item
+            focusHandled = true
+        }
+    }
 
     if (list == null) {
         Column(modifier = modifier.fillMaxSize()) {

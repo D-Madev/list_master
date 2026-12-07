@@ -268,4 +268,34 @@
     <string name="cd_theme_light">Tema Claro</string>
     <string name="cd_theme_dark">Tema Oscuro</string>
     <string name="cd_theme_system">Seguir Al Sistema</string>
+
+    <string name="nav_search">Buscar</string>
+    <string name="search_title">Buscar</string>
+    <string name="search_placeholder">Buscar tareas, proyectos y listas</string>
+    <string name="search_clear">Borrar Búsqueda</string>
+    <string name="search_empty_title">¿Qué estás buscando?</string>
+    <string name="search_empty_body">Escribí un título y te mostramos tareas, proyectos, listas e ítems con el camino completo.</string>
+    <string name="search_no_results">Sin coincidencias</string>
+    <string name="search_no_results_body">No encontramos nada para «%1$s». Probá con otra palabra.</string>
+    <string name="search_kind_project">Proyecto</string>
+    <string name="search_kind_list">Lista</string>
+    <string name="search_kind_task">Tarea</string>
+    <string name="search_kind_item">Ítem</string>
+
+    <string name="settings_trash">Papelera</string>
+    <string name="settings_trash_empty">No hay nada eliminado.</string>
+    <string name="settings_trash_count">%1$d elementos recuperables.</string>
+    <string name="trash_title">Papelera</string>
+    <string name="trash_help">Lo eliminado queda acá %1$d días y después se borra solo.</string>
+    <string name="trash_empty_title">La papelera está vacía</string>
+    <string name="trash_empty_body">Lo que elimines se va a guardar acá %1$d días por si te arrepentís.</string>
+    <string name="trash_restore">Restaurar</string>
+    <string name="trash_delete">Eliminar</string>
+    <string name="trash_days_left">Quedan %1$d días</string>
+    <string name="trash_last_day">Último día para recuperarlo</string>
+    <string name="trash_empty_action">Vaciar Papelera</string>
+    <string name="trash_empty_confirm_title">¿Vaciar la papelera?</string>
+    <string name="trash_empty_confirm_body">Esto borra todo para siempre. No se puede deshacer.</string>
+    <string name="trash_delete_confirm_title">¿Eliminar para siempre?</string>
+    <string name="trash_delete_confirm_body">«%1$s» se va a borrar y ya no se va a poder recuperar.</string>
 </resources>

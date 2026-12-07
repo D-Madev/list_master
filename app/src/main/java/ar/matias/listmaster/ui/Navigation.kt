@@ -6,11 +6,23 @@ sealed interface Screen {
     data object Projects : Screen
     data object Pending : Screen
     data object Lists : Screen
+    data object Search : Screen
     data object Settings : Screen
+    data object Trash : Screen
 
-    data class ProjectDetail(val projectId: String) : Screen
+    data class ProjectDetail(
+        val projectId: String,
+        /** Tarea que se abre directo, cuando se llega desde la búsqueda. */
+        val focusTaskId: String? = null,
+    ) : Screen
+
     data class ProjectForm(val parentId: String?, val projectId: String? = null) : Screen
-    data class ListDetail(val listId: String) : Screen
+    data class ListDetail(
+        val listId: String,
+        /** Ítem que se abre directo, cuando se llega desde la búsqueda. */
+        val focusItemId: String? = null,
+    ) : Screen
+
     data class ListForm(val parentId: String? = null, val listId: String? = null) : Screen
 }
 
