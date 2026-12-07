@@ -59,7 +59,7 @@ import {
 } from './views.js';
 import { buildSearchResults, foldText, highlightHtml } from './search.js';
 
-const APP_VERSION = '2.8.0';
+const APP_VERSION = '2.8.1';
 // Tachar tarda en verse y la fila se va suave: se re-renderiza al final.
 const COMPLETION_LEAVE_MS = 620;
 const COMPLETION_TOTAL_MS = 900;
@@ -284,6 +284,9 @@ function renderMobileSearch() {
     mobileSearchRoot.innerHTML = '';
     return;
   }
+  const previousInput = mobileSearchRoot.querySelector('#mobile-search-input');
+  const hadFocus = previousInput && document.activeElement === previousInput;
+  const caret = hadFocus ? previousInput.selectionStart : null;
   const query = searchState.query;
   const active = mobileSearchActive || query.trim().length > 0;
   mobileSearchRoot.innerHTML = `<div class="mobile-search-layer ${active ? 'is-active' : ''}" data-mobile-search>
@@ -311,6 +314,14 @@ function renderMobileSearch() {
     <p class="mobile-search-hint" ${query.trim() ? 'hidden' : ''}>Buscá una tarea, un proyecto o una lista. Los resultados muestran el camino completo.</p>
     ${renderSearchResults(searchState, { id: 'mobile-search-results', className: 'mobile-search-results' })}
   </div>`;
+  if (hadFocus) {
+    const input = mobileSearchRoot.querySelector('#mobile-search-input');
+    if (input) {
+      input.focus();
+      const position = Math.min(caret ?? query.length, query.length);
+      input.setSelectionRange(position, position);
+    }
+  }
 }
 
 function updateMobileSearchUi() {
@@ -323,15 +334,24 @@ function updateMobileSearchUi() {
   const hint = mobileSearchRoot.querySelector('.mobile-search-hint');
   if (hint) hint.hidden = query.trim().length > 0;
   const input = mobileSearchRoot.querySelector('#mobile-search-input');
-  if (input) input.setAttribute('aria-expanded', query.trim().length > 0 ? 'true' : 'false');
+  if (input) {
+    input.setAttribute('aria-expanded', query.trim().length > 0 ? 'true' : 'false');
+    if (input.value !== query) {
+      const focused = document.activeElement === input;
+      const caret = focused ? input.selectionStart : null;
+      input.value = query;
+      if (focused) {
+        const position = Math.min(caret ?? query.length, query.length);
+        input.setSelectionRange(position, position);
+      }
+    }
+  }
   const panel = mobileSearchRoot.querySelector('#mobile-search-results');
   if (panel) {
-    const hadFocus = document.activeElement === input;
     panel.outerHTML = renderSearchResults(searchState, {
       id: 'mobile-search-results',
       className: 'mobile-search-results',
     });
-    if (hadFocus && input) input.focus();
   }
 }
 
@@ -1428,13 +1448,9 @@ function onKeyDown(event) {
     }
     if (event.key === 'Enter') {
       event.preventDefault();
-      const result =
-        searchState.results[searchState.activeIndex] || searchState.results[0];
-      if (!result) return;
-      const element = mobileSearchRoot.querySelector(
-        `[data-action="search-open"][data-kind="${result.kind}"][data-id="${cssEscape(result.id)}"]`,
-      );
-      if (element) openSearchResult(element);
+      // Enter confirma la búsqueda: baja el teclado y deja la lista de
+      // resultados a la vista. Abrir el primero sin verla era un salto a ciegas.
+      target.blur();
       return;
     }
     if (event.key === 'Escape') {

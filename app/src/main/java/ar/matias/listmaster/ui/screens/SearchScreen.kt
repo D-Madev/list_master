@@ -2,10 +2,19 @@ package ar.matias.listmaster.ui.screens
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -37,6 +46,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -78,44 +89,71 @@ fun SearchScreen(
     modifier: Modifier = Modifier,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
+    var focused by remember { mutableStateOf(false) }
+    val hasQuery = query.isNotBlank()
+    // La barra sube al enfocar aunque todavía no haya texto: así el teclado no
+    // tapa el campo y el movimiento se siente intencional desde el primer toque.
+    val expanded = focused || hasQuery
     val results = remember(data, query) { buildSearchResults(data, query) }
-    val active = query.isNotBlank()
+    val focusManager = LocalFocusManager.current
 
-    Box(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val centeredTop = ((maxHeight - 230.dp) / 2f).coerceAtLeast(0.dp)
+        val topSpace by animateDpAsState(
+            targetValue = if (expanded) 0.dp else centeredTop,
+            animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+            label = "search-top-space",
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 20.dp),
-            verticalArrangement = if (active) Arrangement.Top else Arrangement.Center,
         ) {
-            if (active) {
+            Spacer(Modifier.height(topSpace))
+
+            AnimatedVisibility(
+                visible = !expanded,
+                enter = fadeIn(tween(220)) + expandVertically(tween(280)),
+                exit = fadeOut(tween(120)) + shrinkVertically(tween(180)),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_search),
+                        contentDescription = null,
+                        modifier = Modifier.size(44.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = stringResource(R.string.search_empty_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+
+            AnimatedVisibility(
+                visible = expanded,
+                enter = fadeIn(tween(220)) + expandVertically(tween(240)),
+                exit = fadeOut(tween(100)) + shrinkVertically(tween(160)),
+            ) {
                 ScreenTitle(
                     text = stringResource(R.string.search_title),
                     modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
                 )
-            } else {
-                Icon(
-                    painter = painterResource(R.drawable.ic_search),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .align(Alignment.CenterHorizontally),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = stringResource(R.string.search_empty_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                )
-                Spacer(Modifier.height(16.dp))
             }
 
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { focused = it.isFocused },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 placeholder = { Text(stringResource(R.string.search_placeholder)) },
@@ -138,13 +176,14 @@ fun SearchScreen(
                 },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(
-                    onSearch = {
-                        results.firstOrNull()?.let(onOpenResult)
-                    },
+                    // Enter confirma la búsqueda: baja el teclado y deja la
+                    // lista de resultados a la vista, sin abrir el primero a
+                    // ciegas.
+                    onSearch = { focusManager.clearFocus() },
                 ),
             )
 
-            if (!active) {
+            if (!hasQuery) {
                 Spacer(Modifier.height(16.dp))
                 Text(
                     text = stringResource(R.string.search_empty_body),

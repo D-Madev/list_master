@@ -1,7 +1,7 @@
 {
   "name": "list-master-pwa",
   "private": true,
-  "version": "2.8.0",
+  "version": "2.8.1",
   "type": "module",
   "description": "List Master como PWA local, sin backend ni cuentas.",
   "scripts": {
