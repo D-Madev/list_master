@@ -565,7 +565,7 @@ function buildDetailRows(list, lists, directItems, sublists, settings, ui) {
       const toggle = hasContent
         ? `<button class="sublist-toggle" data-action="toggle-collapse-list" data-id="${escapeHtml(sub.id)}" aria-label="${collapsed ? 'Expandir' : 'Colapsar'} ${escapeHtml(sub.title)}">${icon('chevron-down', `chevron ${collapsed ? 'collapsed' : ''}`)}</button>`
         : `<span class="sublist-toggle is-empty" aria-hidden="true">${icon('chevron-right', 'chevron')}</span>`;
-      return `<div class="sublist-block ${collapsed ? 'is-collapsed' : ''}">
+      return `<div class="sublist-block ${collapsed ? 'is-collapsed' : ''}" data-drop-list="${escapeHtml(sub.id)}">
         <div class="sublist-row" data-reorder-id="${escapeHtml(sub.id)}">
           ${toggle}
           <button class="sublist-inner" data-action="open-list" data-id="${escapeHtml(sub.id)}">

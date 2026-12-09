@@ -113,6 +113,7 @@ fun ListDetailScreen(
     onUpdateItemTitle: (String, String) -> Unit,
     onDeleteItem: (String) -> Unit,
     onReorderItems: (String, List<String>) -> Unit,
+    onMoveItemToList: (String, String) -> Unit,
     onAddSublist: (String) -> Unit,
     onOpenSublist: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -235,7 +236,51 @@ fun ListDetailScreen(
             rowHeightPx = info.size.toFloat(),
             childIds = overrideIds,
             keysById = naturalChildIds(ownerId).associateWith { rowKeyOf(ownerId, it) },
+            isItem = ownerById(ownerId)?.items?.any { it.id == childId } == true,
         )
+    }
+
+    /**
+     * Mientras se arrastra un ítem, la fila que queda debajo del dedo decide el
+     * destino: una sublista lo recibe, y un ítem de otra lista lo devuelve a esa
+     * lista. La lista que ya lo contiene no es destino: ahí solo se reordena.
+     */
+    fun updateDropTarget(state: ListDragState) {
+        if (!state.isItem) {
+            state.dropListId = null
+            state.dropRowKey = null
+            return
+        }
+        val visualCenter = state.startTopPx + state.dragDy + state.rowHeightPx / 2f
+        val hovered = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { item ->
+            item.key != state.rowKey &&
+                visualCenter >= listTopPx + item.offset &&
+                visualCenter <= listTopPx + item.offset + item.size
+        }
+        val key = hovered?.key as? String
+        var targetListId: String? = null
+        if (key != null && key.startsWith("sublist-")) {
+            val id = key.removePrefix("sublist-")
+            if (id != state.ownerId) targetListId = id
+        } else if (key != null && key.startsWith("item-")) {
+            val id = key.removePrefix("item-")
+            val owner = lists.firstOrNull { candidate -> candidate.items.any { it.id == id } }
+            if (owner != null && owner.id != state.ownerId) targetListId = owner.id
+        } else if (key != null && state.ownerId != list.id) {
+            // El encabezado o el campo para agregar también devuelven el ítem
+            // a la lista raíz cuando viene de una sublista.
+            targetListId = list.id
+        }
+        if (targetListId == null) {
+            state.dropListId = null
+            state.dropRowKey = null
+            return
+        }
+        if (targetListId != state.dropListId) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+        state.dropListId = targetListId
+        state.dropRowKey = key
     }
 
     fun maybeReorder(state: ListDragState) {
@@ -266,8 +311,24 @@ fun ListDetailScreen(
         }
     }
 
+    fun updateDrag(state: ListDragState) {
+        updateDropTarget(state)
+        // Si hay un destino, no se reordena: la fila queda quieta y se resalta
+        // el lugar que la va a recibir.
+        if (state.dropListId == null) maybeReorder(state)
+    }
+
     fun endDrag() {
         val state = dragState ?: return
+        val dropListId = state.dropListId
+        if (dropListId != null) {
+            dragState = null
+            dropSettle = null
+            overrideOwnerId = null
+            overrideIds.clear()
+            onMoveItemToList(state.childId, dropListId)
+            return
+        }
         val info = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == state.rowKey }
         val currentTop = info?.let { listTopPx + it.offset }
         val translation = if (currentTop != null) {
@@ -297,7 +358,7 @@ fun ListDetailScreen(
         while (true) {
             withFrameNanos { }
             if (dragState !== state) break
-            maybeReorder(state)
+            updateDrag(state)
             val viewportHeight = lazyListState.layoutInfo.viewportSize.height.toFloat()
             if (viewportHeight <= 0f) continue
             val viewportTop = listTopPx
@@ -539,7 +600,7 @@ fun ListDetailScreen(
                                                 val state = dragState
                                                 if (state?.childId == item.id) {
                                                     state.dragDy += dragAmount.y
-                                                    maybeReorder(state)
+                                                    updateDrag(state)
                                                 }
                                             },
                                             onDragEnd = { endDrag() },
@@ -547,6 +608,7 @@ fun ListDetailScreen(
                                         )
                                     }
                                 },
+                                isDropTarget = dragState?.dropRowKey == rowKey,
                             )
                         }
 
@@ -588,13 +650,14 @@ fun ListDetailScreen(
                                             val state = dragState
                                             if (state?.childId == sublist.id) {
                                                 state.dragDy += dragAmount.y
-                                                maybeReorder(state)
+                                                updateDrag(state)
                                             }
                                         },
                                         onDragEnd = { endDrag() },
                                         onDragCancel = { cancelDrag() },
                                     )
                                 },
+                                isDropTarget = dragState?.dropRowKey == rowKey,
                             )
                         }
                     }
@@ -719,10 +782,15 @@ private fun ListItemRow(
     connectorGap: Dp = 0.dp,
     showDragHandle: Boolean = false,
     isDragging: Boolean = false,
+    isDropTarget: Boolean = false,
     dragHandleModifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val bg = if (isDragging) scheme.primaryContainer.copy(alpha = 0.4f) else Color.Unspecified
+    val bg = when {
+        isDropTarget -> scheme.primaryContainer.copy(alpha = 0.65f)
+        isDragging -> scheme.primaryContainer.copy(alpha = 0.4f)
+        else -> Color.Unspecified
+    }
     val contentDescription = stringResource(
         if (item.done) R.string.item_done_description else R.string.item_pending_description,
         item.title,
@@ -787,11 +855,16 @@ private fun SublistHeaderRow(
     ancestorContinues: List<Boolean> = emptyList(),
     connectorGap: Dp = 0.dp,
     isDragging: Boolean = false,
+    isDropTarget: Boolean = false,
     dragHandleModifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
     val extended = LocalExtendedColors.current
-    val bg = if (isDragging) scheme.primaryContainer.copy(alpha = 0.4f) else Color.Unspecified
+    val bg = when {
+        isDropTarget -> scheme.primaryContainer.copy(alpha = 0.65f)
+        isDragging -> scheme.primaryContainer.copy(alpha = 0.4f)
+        else -> Color.Unspecified
+    }
     val rotation by animateFloatAsState(
         targetValue = if (collapsed) 0f else 180f,
         animationSpec = tween(durationMillis = 180),
@@ -885,8 +958,11 @@ private class ListDragState(
     val rowHeightPx: Float,
     val childIds: SnapshotStateList<String>,
     val keysById: Map<String, String>,
+    val isItem: Boolean,
 ) {
     var dragDy by mutableFloatStateOf(0f)
+    var dropListId by mutableStateOf<String?>(null)
+    var dropRowKey by mutableStateOf<String?>(null)
 }
 
 /** Animación corta al soltar: la fila baja desde el dedo hasta su lugar. */

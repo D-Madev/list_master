@@ -2587,24 +2587,25 @@ body.mobile-search-open #toast-root {
   line-height: 1.45;
 }
 
-/* Hoja de tarea: un solo carril en móvil y dos columnas en escritorio. */
-.task-form {
+/* Formularios con la misma disposición: un carril en móvil, dos columnas en
+   escritorio (tarea, proyecto/subproyecto, lista e ítem). */
+.form-layout {
   display: flex;
   flex-direction: column;
 }
 
-.task-form-main,
-.task-form-aside {
+.form-main,
+.form-aside {
   display: contents;
 }
 
-.field-title { order: 1; }
-.field-description { order: 2; }
-.field-priority { order: 3; }
-.field-date { order: 4; }
-.field-project { order: 5; }
-.field-dependency { order: 6; }
-.field-location { order: 7; }
+.is-task-sheet .field-title { order: 1; }
+.is-task-sheet .field-description { order: 2; }
+.is-task-sheet .field-priority { order: 3; }
+.is-task-sheet .field-date { order: 4; }
+.is-task-sheet .field-project { order: 5; }
+.is-task-sheet .field-dependency { order: 6; }
+.is-task-sheet .field-location { order: 7; }
 
 .priority-segments {
   display: grid;
@@ -2684,48 +2685,48 @@ body.mobile-search-open #toast-root {
 }
 
 @media (min-width: 900px) and (min-height: 520px) {
-  .sheet.is-task-sheet {
+  .sheet.is-form-sheet {
     width: min(880px, calc(100vw - 96px));
     max-width: 880px;
     max-height: min(86dvh, 820px);
   }
 
-  .sheet.is-task-sheet .sheet-head {
+  .sheet.is-form-sheet .sheet-head {
     padding: 10px 20px 0 28px;
   }
 
-  .sheet.is-task-sheet .sheet-head h2 {
+  .sheet.is-form-sheet .sheet-head h2 {
     font-size: 24px;
   }
 
-  .sheet.is-task-sheet .sheet-body {
+  .sheet.is-form-sheet .sheet-body {
     padding: 20px 28px 8px;
   }
 
-  .sheet.is-task-sheet .sheet-foot {
+  .sheet.is-form-sheet .sheet-foot {
     flex-direction: row-reverse;
     justify-content: flex-start;
     gap: 12px;
     padding: 14px 28px 18px;
   }
 
-  .sheet.is-task-sheet .primary-button {
+  .sheet.is-form-sheet .primary-button {
     min-width: 168px;
   }
 
-  .sheet.is-task-sheet .text-button {
+  .sheet.is-form-sheet .text-button {
     padding: 0 10px;
   }
 
-  .task-form {
+  .form-layout {
     display: grid;
     grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
     gap: 0 32px;
     align-items: start;
   }
 
-  .task-form-main,
-  .task-form-aside {
+  .form-main,
+  .form-aside {
     display: block;
     min-width: 0;
   }

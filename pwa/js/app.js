@@ -19,6 +19,7 @@ import {
   isClosed,
   listDepth,
   mergeReorder,
+  moveItemBetweenLists,
   normalizeDescription,
   normalizeIcon,
   normalizeLocation,
@@ -59,7 +60,7 @@ import {
 } from './views.js';
 import { createSearchIndex, foldText, highlightHtml } from './search.js';
 
-const APP_VERSION = '2.8.2';
+const APP_VERSION = '2.9.0';
 // Tachar tarda en verse y la fila se va suave: se re-renderiza al final.
 const COMPLETION_LEAVE_MS = 620;
 const COMPLETION_TOTAL_MS = 900;
@@ -653,8 +654,8 @@ function renderTaskSheet(sheet, index) {
   const title = task ? 'Editar Tarea' : 'Nueva Tarea';
   const dateText = draft.dueDate ? formatLongDate(draft.dueDate) : 'Sin Fecha';
   const body = `
-    <div class="task-form">
-      <div class="task-form-main">
+    <div class="form-layout">
+      <div class="form-main">
         <label class="field field-title">
           ${fieldLabel('edit', 'Título')}
           <input class="input" name="title" data-autofocus value="${escapeHtml(draft.title)}" maxlength="120" autocomplete="off" autocapitalize="sentences" enterkeyhint="next" placeholder="Comprar filtros">
@@ -673,7 +674,7 @@ function renderTaskSheet(sheet, index) {
           <div class="location-map" data-location-map></div>
         </div>
       </div>
-      <div class="task-form-aside">
+      <div class="form-aside">
         <div class="field field-priority">
           ${fieldLabel('flag', 'Prioridad')}
           <div class="priority-segments" role="radiogroup" aria-label="Prioridad">${priorityOptions('set-task-priority', draft.priority)}</div>
@@ -715,7 +716,7 @@ function renderTaskSheet(sheet, index) {
     body,
     footer,
     form: 'task',
-    className: 'is-task-sheet',
+    className: 'is-form-sheet is-task-sheet',
   });
 }
 
@@ -726,49 +727,61 @@ function renderProjectSheet(sheet, index) {
   const title = project ? 'Editar Proyecto' : draft.parentId ? 'Nuevo Subproyecto' : 'Nuevo Proyecto';
   const emojiValue = draft.icon && !ICON_KEYS.some((entry) => entry.key === draft.icon) ? draft.icon : '';
   const body = `
-    <label class="field">
-      ${fieldLabel('edit', 'Título')}
-      <input class="input" name="title" data-autofocus value="${escapeHtml(draft.title)}" maxlength="120" autocomplete="off" autocapitalize="sentences" enterkeyhint="next" placeholder="Diseño Web">
-    </label>
-    <label class="field">
-      ${fieldLabel('target', 'Objetivo', { optional: true })}
-      <textarea class="input textarea" name="description" maxlength="2000" rows="3" autocapitalize="sentences" placeholder="Para qué existe este proyecto">${escapeHtml(draft.description)}</textarea>
-    </label>
-    <div class="field">
-      ${fieldLabel('star', 'Ícono')}
-      <div class="icon-grid">
-        <button type="button" class="icon-choice ${draft.icon ? '' : 'is-selected'}" data-action="pick-icon" data-icon="" aria-label="Predeterminado" aria-pressed="${draft.icon ? 'false' : 'true'}">${icon(draft.parentId ? 'layers' : 'folder')}</button>
-        ${ICON_KEYS.map(
-          (entry) => `<button type="button" class="icon-choice ${draft.icon === entry.key ? 'is-selected' : ''}" data-action="pick-icon" data-icon="${entry.key}" aria-label="${entry.label}" aria-pressed="${draft.icon === entry.key ? 'true' : 'false'}">${icon(entry.key)}</button>`,
-        ).join('')}
+    <div class="form-layout">
+      <div class="form-main">
+        <label class="field field-title">
+          ${fieldLabel('edit', 'Título')}
+          <input class="input" name="title" data-autofocus value="${escapeHtml(draft.title)}" maxlength="120" autocomplete="off" autocapitalize="sentences" enterkeyhint="next" placeholder="Diseño Web">
+        </label>
+        <label class="field field-description">
+          ${fieldLabel('target', 'Objetivo', { optional: true })}
+          <textarea class="input textarea" name="description" maxlength="2000" rows="3" autocapitalize="sentences" placeholder="Para qué existe este proyecto">${escapeHtml(draft.description)}</textarea>
+        </label>
+        <div class="field field-icon">
+          ${fieldLabel('star', 'Ícono')}
+          <div class="icon-grid">
+            <button type="button" class="icon-choice ${draft.icon ? '' : 'is-selected'}" data-action="pick-icon" data-icon="" aria-label="Predeterminado" aria-pressed="${draft.icon ? 'false' : 'true'}">${icon(draft.parentId ? 'layers' : 'folder')}</button>
+            ${ICON_KEYS.map(
+              (entry) => `<button type="button" class="icon-choice ${draft.icon === entry.key ? 'is-selected' : ''}" data-action="pick-icon" data-icon="${entry.key}" aria-label="${entry.label}" aria-pressed="${draft.icon === entry.key ? 'true' : 'false'}">${icon(entry.key)}</button>`,
+            ).join('')}
+          </div>
+          <label class="emoji-field">
+            <span>O usá un emoji</span>
+            <input class="input emoji-input" name="iconEmoji" value="${escapeHtml(emojiValue)}" maxlength="16" autocomplete="off" placeholder="🚀" aria-label="Emoji del proyecto">
+          </label>
+        </div>
       </div>
-      <label class="emoji-field">
-        <span>O usá un emoji</span>
-        <input class="input emoji-input" name="iconEmoji" value="${escapeHtml(emojiValue)}" maxlength="16" autocomplete="off" placeholder="🚀" aria-label="Emoji del proyecto">
-      </label>
-    </div>
-    <div class="field">
-      ${fieldLabel('status-active', 'Estado')}
-      <div class="option-row">${statusOptions('set-project-status-draft', draft.status)}</div>
-    </div>
-    <div class="field">
-      ${fieldLabel('flag', 'Prioridad')}
-      <div class="priority-segments">${priorityOptions('set-project-priority-draft', draft.priority)}</div>
-    </div>
-    <div class="field">
-      ${fieldLabel('layers', 'Proyecto Padre')}
-      <button type="button" class="selector-row" data-action="open-project-parent">
-        <span class="selector-icon">${icon('layers', 'small-icon')}</span>
-        <span class="selector-main"><span class="selector-value">${escapeHtml(parent ? parent.title : 'Sin Proyecto Padre')}</span></span>
-        ${icon('chevron-right', 'chevron muted')}
-      </button>
-      <p class="help">Los subproyectos pueden anidarse hasta tres niveles.</p>
+      <div class="form-aside">
+        <div class="field">
+          ${fieldLabel('status-active', 'Estado')}
+          <div class="option-row">${statusOptions('set-project-status-draft', draft.status)}</div>
+        </div>
+        <div class="field">
+          ${fieldLabel('flag', 'Prioridad')}
+          <div class="priority-segments">${priorityOptions('set-project-priority-draft', draft.priority)}</div>
+        </div>
+        <div class="field">
+          ${fieldLabel('layers', 'Proyecto Padre')}
+          <button type="button" class="selector-row" data-action="open-project-parent">
+            <span class="selector-icon">${icon('layers', 'small-icon')}</span>
+            <span class="selector-main"><span class="selector-value">${escapeHtml(parent ? parent.title : 'Sin Proyecto Padre')}</span></span>
+            ${icon('chevron-right', 'chevron muted')}
+          </button>
+          <p class="help">Los subproyectos pueden anidarse hasta tres niveles.</p>
+        </div>
+      </div>
     </div>
     ${sheet.error ? `<p class="form-error" role="alert">${escapeHtml(sheet.error)}</p>` : ''}
   `;
   const footer = `<button type="submit" class="primary-button">Guardar</button>
     ${project ? `<button type="button" class="text-button danger" data-action="request-delete-project">Eliminar</button>` : ''}`;
-  return sheetShell(index, { title, body, footer, form: 'project' });
+  return sheetShell(index, {
+    title,
+    body,
+    footer,
+    form: 'project',
+    className: 'is-form-sheet',
+  });
 }
 
 function renderListSheet(sheet, index) {
@@ -778,50 +791,74 @@ function renderListSheet(sheet, index) {
   const parent = draft.parentId ? findList(draft.parentId) : null;
   const title = list ? 'Editar Lista' : draft.parentId ? 'Nueva Sublista' : 'Nueva Lista';
   const body = `
-    <label class="field">
-      ${fieldLabel('edit', 'Título')}
-      <input class="input" name="title" data-autofocus value="${escapeHtml(draft.title)}" maxlength="120" autocomplete="off" autocapitalize="sentences" enterkeyhint="next" placeholder="Compras">
-    </label>
-    <div class="field">
-      ${fieldLabel('folder', 'Proyecto Vinculado', { optional: true })}
-      <button type="button" class="selector-row" data-action="open-list-project">
-        <span class="selector-icon">${icon('folder', 'small-icon')}</span>
-        <span class="selector-main"><span class="selector-value">${escapeHtml(project ? project.title : 'Sin Proyecto')}</span></span>
-        ${icon('chevron-right', 'chevron muted')}
-      </button>
-    </div>
-    <div class="field">
-      ${fieldLabel('list', 'Lista Padre')}
-      <button type="button" class="selector-row" data-action="open-list-parent">
-        <span class="selector-icon">${icon('list', 'small-icon')}</span>
-        <span class="selector-main"><span class="selector-value">${escapeHtml(parent ? parent.title : 'Lista Principal')}</span></span>
-        ${icon('chevron-right', 'chevron muted')}
-      </button>
-      <p class="help">Las listas pueden anidarse hasta tres niveles.</p>
+    <div class="form-layout">
+      <div class="form-main">
+        <label class="field field-title">
+          ${fieldLabel('edit', 'Título')}
+          <input class="input" name="title" data-autofocus value="${escapeHtml(draft.title)}" maxlength="120" autocomplete="off" autocapitalize="sentences" enterkeyhint="next" placeholder="Compras">
+        </label>
+      </div>
+      <div class="form-aside">
+        <div class="field">
+          ${fieldLabel('folder', 'Proyecto Vinculado', { optional: true })}
+          <button type="button" class="selector-row" data-action="open-list-project">
+            <span class="selector-icon">${icon('folder', 'small-icon')}</span>
+            <span class="selector-main"><span class="selector-value">${escapeHtml(project ? project.title : 'Sin Proyecto')}</span></span>
+            ${icon('chevron-right', 'chevron muted')}
+          </button>
+        </div>
+        <div class="field">
+          ${fieldLabel('list', 'Lista Padre')}
+          <button type="button" class="selector-row" data-action="open-list-parent">
+            <span class="selector-icon">${icon('list', 'small-icon')}</span>
+            <span class="selector-main"><span class="selector-value">${escapeHtml(parent ? parent.title : 'Lista Principal')}</span></span>
+            ${icon('chevron-right', 'chevron muted')}
+          </button>
+          <p class="help">Las listas pueden anidarse hasta tres niveles.</p>
+        </div>
+      </div>
     </div>
     ${sheet.error ? `<p class="form-error" role="alert">${escapeHtml(sheet.error)}</p>` : ''}
   `;
   const footer = `<button type="submit" class="primary-button">Guardar</button>
     ${list ? `<button type="button" class="text-button danger" data-action="request-delete-list">Eliminar</button>` : ''}`;
-  return sheetShell(index, { title, body, footer, form: 'list' });
+  return sheetShell(index, {
+    title,
+    body,
+    footer,
+    form: 'list',
+    className: 'is-form-sheet',
+  });
 }
 
 function renderItemSheet(sheet, index) {
   const draft = sheet.draft;
   const body = `
-    <label class="field">
-      ${fieldLabel('list', 'Ítem')}
-      <input class="input" name="title" data-autofocus value="${escapeHtml(draft.title)}" maxlength="200" autocomplete="off" autocapitalize="sentences" enterkeyhint="done">
-    </label>
-    <label class="toggle-row sheet-toggle">
-      <span>Hecho</span>
-      <input type="checkbox" class="switch" name="done" data-action="item-done-field" ${draft.done ? 'checked' : ''}>
-    </label>
+    <div class="form-layout">
+      <div class="form-main">
+        <label class="field field-title">
+          ${fieldLabel('list', 'Ítem')}
+          <input class="input" name="title" data-autofocus value="${escapeHtml(draft.title)}" maxlength="200" autocomplete="off" autocapitalize="sentences" enterkeyhint="done">
+        </label>
+      </div>
+      <div class="form-aside">
+        <label class="toggle-row sheet-toggle">
+          <span>Hecho</span>
+          <input type="checkbox" class="switch" name="done" data-action="item-done-field" ${draft.done ? 'checked' : ''}>
+        </label>
+      </div>
+    </div>
     ${sheet.error ? `<p class="form-error" role="alert">${escapeHtml(sheet.error)}</p>` : ''}
   `;
   const footer = `<button type="submit" class="primary-button">Guardar</button>
     <button type="button" class="text-button danger" data-action="request-delete-item">Eliminar</button>`;
-  return sheetShell(index, { title: 'Editar Ítem', body, footer, form: 'item' });
+  return sheetShell(index, {
+    title: 'Editar Ítem',
+    body,
+    footer,
+    form: 'item',
+    className: 'is-form-sheet',
+  });
 }
 
 function renderProjectMenu(sheet, index) {
@@ -3471,6 +3508,9 @@ function onDragStart(event) {
     lastX: event.clientX,
     offsetY: event.clientY - rect.top,
     target: index,
+    rowKind: row.classList.contains('item-row') ? 'item' : 'list',
+    dropListId: null,
+    dropElement: null,
   };
   row.classList.add('is-dragging');
   row.style.setProperty('--drag-y', '0px');
@@ -3512,6 +3552,66 @@ function updateDragTarget() {
     if (y > rect.top + rect.height / 2) target += 1;
   });
   dragState.target = Math.max(0, Math.min(others.length, target));
+  updateListDropTarget();
+}
+
+// Al arrastrar un ítem, las sublistas son destinos: soltarlo sobre una fila
+// de sublista (o sobre sus hijos) lo mete ahí. Soltar sobre un ítem de otra
+// lista lo devuelve a esa lista. La lista que ya lo contiene solo reordena.
+function updateListDropTarget() {
+  if (!dragState || dragState.kind !== 'reorder') return;
+  if (dragState.rowKind !== 'item') return;
+  const x = dragState.lastX;
+  const y = dragState.lastY;
+  const stack =
+    typeof document.elementsFromPoint === 'function'
+      ? document.elementsFromPoint(x, y)
+      : [document.elementFromPoint(x, y)].filter(Boolean);
+  let element = null;
+  let listId = null;
+  for (const candidate of stack) {
+    if (!(candidate instanceof Element)) continue;
+    if (dragState.row.contains(candidate)) continue;
+    // Una sublista entera (fila e hijos) recibe el ítem.
+    const block = candidate.closest('[data-drop-list]');
+    if (block) {
+      element = block;
+      listId = block.dataset.dropList || null;
+      break;
+    }
+    // Un ítem de otra lista apunta a la lista que lo contiene.
+    const row = candidate.closest('.item-row[data-reorder-id]');
+    if (row) {
+      const container = row.closest('[data-reorder-list], .sublist-children');
+      const owner =
+        container?.dataset.reorderList ||
+        container?.previousElementSibling?.dataset.reorderId ||
+        null;
+      if (owner) {
+        element = row;
+        listId = owner;
+        break;
+      }
+    }
+    // El espacio libre bajo los ítems de la lista raíz también es destino.
+    const container = candidate.closest('[data-reorder-list]');
+    if (container?.dataset.reorderList) {
+      element = container;
+      listId = container.dataset.reorderList;
+      break;
+    }
+  }
+  if (dragState.dropElement && dragState.dropElement !== element) {
+    dragState.dropElement.classList.remove('is-drop-target');
+  }
+  if (element && listId && listId !== dragState.ownerId) {
+    dragState.dropElement = element;
+    dragState.dropListId = listId;
+    element.classList.add('is-drop-target');
+    return;
+  }
+  dragState.dropElement = null;
+  dragState.dropListId = null;
 }
 
 function updateTaskDropTarget() {
@@ -3594,6 +3694,10 @@ function onDragEnd(event) {
     if (state.dropProjectId && state.dropProjectId !== state.sourceProjectId) {
       moveTaskToProject(state.taskId, state.dropProjectId);
     }
+    return;
+  }
+  if (state.dropListId) {
+    moveItemToSublist(state.row.dataset.reorderId, state.dropListId);
     return;
   }
   reorderListRows(state.ownerId, state.row.dataset.reorderId, state.target);
@@ -3697,6 +3801,53 @@ function reorderListRows(ownerId, movingId, targetIndex) {
   owner.updatedAt = timestamp;
   persist();
   render({ preserveScroll: true });
+}
+
+// Arrastrar un ítem sobre una sublista lo mueve ahí. El ítem queda al final
+// de la lista destino y el toast permite deshacer el movimiento.
+function moveItemToSublist(itemId, targetListId) {
+  const target = findList(targetListId);
+  if (!target) return;
+  const result = moveItemBetweenLists(data.lists, itemId, targetListId);
+  if (!result) return;
+  const timestamp = nowIso();
+  const source = findList(result.sourceId);
+  if (source) source.updatedAt = timestamp;
+  target.updatedAt = timestamp;
+  revealList(target);
+  persist();
+  render({ preserveScroll: true });
+  showToast(`Ítem movido a «${target.title}».`, {
+    actionLabel: 'Deshacer',
+    onAction: () => {
+      const destination = findList(result.targetId);
+      const origin = findList(result.sourceId);
+      if (!destination || !origin) return;
+      const items = destination.items || [];
+      const index = items.findIndex((item) => item.id === result.item.id);
+      if (index < 0) return;
+      items.splice(index, 1);
+      result.item.position = result.previousPosition;
+      (origin.items || (origin.items = [])).push(result.item);
+      origin.updatedAt = nowIso();
+      destination.updatedAt = nowIso();
+      persist();
+      render({ preserveScroll: true });
+      showToast('Ítem devuelto.');
+    },
+  });
+}
+
+// Abre la lista destino y sus padres para que el ítem movido se vea al instante.
+function revealList(list) {
+  const visited = new Set();
+  let node = list;
+  while (node && !visited.has(node.id)) {
+    visited.add(node.id);
+    ui.expandedLists.add(node.id);
+    ui.collapsedLists.delete(node.id);
+    node = node.parentId ? findList(node.parentId) : null;
+  }
 }
 
 boot();

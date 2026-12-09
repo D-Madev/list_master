@@ -16,6 +16,7 @@ import {
   listProgress,
   listSubtreeIds,
   mergeReorder,
+  moveItemBetweenLists,
   newId,
   normalizeDescription,
   normalizeLocation,
@@ -236,6 +237,28 @@ test('al reordenar los hechos conservan su lugar y los pendientes se permutan', 
   const draggable = ['a', 'b', 'c'];
   assert.deepEqual(mergeReorder(all, draggable, ['b', 'a', 'c']), ['b', 'hecha', 'a', 'c']);
   assert.deepEqual(mergeReorder(all, draggable, ['b', 'c', 'a']), ['b', 'hecha', 'c', 'a']);
+});
+
+test('un ítem se puede mover a otra lista y queda al final', () => {
+  const lists = [
+    list('root', { items: [item('a', 0), item('b', 1)] }),
+    list('sub', { parentId: 'root', items: [item('c', 0)] }),
+  ];
+  const result = moveItemBetweenLists(lists, 'a', 'sub');
+  assert.equal(result.sourceId, 'root');
+  assert.equal(result.targetId, 'sub');
+  assert.equal(result.previousPosition, 0);
+  assert.deepEqual(lists[0].items.map((entry) => entry.id), ['b']);
+  assert.deepEqual(lists[1].items.map((entry) => entry.id), ['c', 'a']);
+  assert.equal(lists[1].items[1].position, 1);
+});
+
+test('mover un ítem a su misma lista o a una inexistente no hace nada', () => {
+  const lists = [list('root', { items: [item('a', 0)] }), list('other')];
+  assert.equal(moveItemBetweenLists(lists, 'a', 'root'), null);
+  assert.equal(moveItemBetweenLists(lists, 'a', 'nope'), null);
+  assert.equal(moveItemBetweenLists(lists, 'nope', 'other'), null);
+  assert.deepEqual(lists[0].items.map((entry) => entry.id), ['a']);
 });
 
 test('los títulos, la descripción y la ubicación se validan', () => {

@@ -226,4 +226,4 @@ El flujo completo —versión, tests, commit, push, APK y caché— está en el
 
 ## Versión
 
-La PWA y el APK van en **2.8.2**. La búsqueda con lupa, la papelera transversal y la tarjeta de ubicación (sin mosaicos) están en las dos plataformas. El buscador móvil sube animado desde el centro al enfocar y responde al instante porque el índice se arma una sola vez por versión de los datos. La interfaz nativa de Android ya incluye objetivo de proyecto y dependencias entre tareas, además del formulario de escritorio ancho y el atajo `F2`. El formato de respaldo sigue siendo compatible.
+La PWA y el APK van en **2.9.0**. Ahora los ítems de una lista se pueden arrastrar dentro de una sublista y volver a la lista madre, con deshacer. En escritorio, los formularios de tarea, proyecto/subproyecto, lista e ítem comparten la disposición ancha a dos columnas. Siguen ahí la búsqueda con lupa, la papelera transversal y la tarjeta de ubicación (sin mosaicos) en las dos plataformas, y la interfaz nativa de Android conserva objetivo de proyecto, dependencias entre tareas y el atajo `F2`. El formato de respaldo sigue siendo compatible.

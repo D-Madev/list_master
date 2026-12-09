@@ -286,6 +286,27 @@ class RepositoryTest {
     }
 
     @Test
+    fun `un item se puede mover al final de una sublista`() = runBlocking {
+        val root = repository.createList("Compras", projectId = null)
+        tick()
+        val item = repository.addListItem(root, "Leche")
+        repository.addListItem(root, "Pan")
+        tick()
+        val sublist = repository.createList("Verdulería", projectId = null, parentId = root)
+        tick()
+        repository.addListItem(sublist, "Tomate")
+
+        repository.moveItemToList(item, sublist)
+
+        val lists = repository.snapshot().lists
+        val rootList = lists.first { it.id == root }
+        val sub = lists.first { it.id == sublist }
+        assertEquals(listOf("Pan"), rootList.items.map { it.title })
+        assertEquals(listOf("Tomate", "Leche"), sub.items.map { it.title })
+        assertEquals(listOf(0, 1), sub.items.map { it.position })
+    }
+
+    @Test
     fun `estado y prioridad se guardan`() = runBlocking {
         val id = repository.createProject("Proyecto", priority = Priority.HIGH)
         tick()

@@ -436,6 +436,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         action { repository.reorderListChildren(listId, orderedIds) }
     }
 
+    fun moveListItemToList(itemId: String, targetListId: String) {
+        action {
+            val target = data.value.lists.firstOrNull { it.id == targetListId }
+            repository.moveItemToList(itemId, targetListId)
+            if (target != null) notify("Ítem movido a «${target.title}».")
+        }
+    }
+
     // Papelera
 
     fun restoreTrashEntry(id: String) {

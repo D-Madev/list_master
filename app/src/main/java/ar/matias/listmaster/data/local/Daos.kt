@@ -119,6 +119,9 @@ interface ListItemDao {
     @Query("UPDATE list_items SET position = :position WHERE id = :id")
     suspend fun updatePosition(id: String, position: Int)
 
+    @Query("UPDATE list_items SET list_id = :listId, position = :position WHERE id = :id")
+    suspend fun moveToList(id: String, listId: String, position: Int)
+
     @Query("DELETE FROM list_items WHERE id = :id")
     suspend fun delete(id: String)
 

@@ -349,6 +349,23 @@ class ListMasterRepository(
         }
     }
 
+    /**
+     * Mueve un ítem al final de otra lista. Es lo que pasa al arrastrarlo sobre
+     * una sublista (o de vuelta sobre otra lista) en el detalle.
+     */
+    suspend fun moveItemToList(itemId: String, targetListId: String) {
+        val item = itemDao.getById(itemId)
+            ?: throw IllegalArgumentException("Ese ítem ya no existe.")
+        if (item.listId == targetListId) return
+        require(listDao.getById(targetListId) != null) { "La lista destino ya no existe." }
+        val position = nextChildPosition(targetListId)
+        db.withTransaction {
+            itemDao.moveToList(itemId, targetListId, position)
+        }
+        touchList(item.listId)
+        touchList(targetListId)
+    }
+
     suspend fun updateList(id: String, title: String, projectId: String?) {
         val existing = listDao.getById(id) ?: throw IllegalArgumentException("La lista ya no existe.")
         val clean = Validation.title(title)

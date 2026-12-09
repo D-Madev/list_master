@@ -406,6 +406,9 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                             onReorderItems = { listId, itemIds ->
                                 viewModel.reorderListItems(listId, itemIds)
                             },
+                            onMoveItemToList = { itemId, listId ->
+                                viewModel.moveListItemToList(itemId, listId)
+                            },
                             onAddSublist = { listId -> viewModel.newList(parentId = listId) },
                             onOpenSublist = viewModel::openList,
                             modifier = contentModifier,

@@ -482,6 +482,34 @@ export function mergeReorder(allIds, draggableIds, requestedOrder) {
   return allIds.map((id) => (draggable.has(id) ? requested[cursor++] ?? id : id));
 }
 
+/**
+ * Mueve un ítem al final de otra lista. Devuelve los datos que hacen falta
+ * para deshacer el movimiento, o null si el ítem ya está ahí o no existe.
+ */
+export function moveItemBetweenLists(lists, itemId, targetListId) {
+  if (!itemId || !targetListId) return null;
+  const target = lists.find((candidate) => candidate.id === targetListId);
+  if (!target) return null;
+  let source = null;
+  let index = -1;
+  for (const candidate of lists) {
+    const items = candidate.items || [];
+    const found = items.findIndex((item) => item.id === itemId);
+    if (found >= 0) {
+      source = candidate;
+      index = found;
+      break;
+    }
+  }
+  if (!source || source.id === target.id) return null;
+  const [item] = source.items.splice(index, 1);
+  const previousPosition = item.position ?? 0;
+  const items = target.items || (target.items = []);
+  item.position = items.reduce((max, candidate) => Math.max(max, candidate.position ?? -1), -1) + 1;
+  items.push(item);
+  return { item, sourceId: source.id, targetId: target.id, previousPosition };
+}
+
 /** Filas del detalle: ítems y sublistas intercalados por posición. */
 export function buildListRows(list, lists, collapsedIds = new Set()) {
   const items = (list.items || []).map((item) => ({ kind: 'item', position: item.position, item }));
