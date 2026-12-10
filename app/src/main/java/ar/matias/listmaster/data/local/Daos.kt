@@ -155,3 +155,18 @@ interface TrashDao {
     @Query("DELETE FROM trash")
     suspend fun deleteAll()
 }
+
+@Dao
+interface SyncDao {
+    @Query("SELECT * FROM sync_foto")
+    suspend fun todas(): List<SyncFotoEntity>
+
+    @Upsert
+    suspend fun guardar(fotos: List<SyncFotoEntity>)
+
+    @Query("DELETE FROM sync_foto WHERE tabla = :tabla AND id = :id")
+    suspend fun borrar(tabla: String, id: String)
+
+    @Query("DELETE FROM sync_foto")
+    suspend fun borrarTodas()
+}

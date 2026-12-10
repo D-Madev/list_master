@@ -102,6 +102,8 @@ data class ListItemEntity(
     val title: String,
     val done: Boolean,
     val position: Int,
+    /** Cuándo se tocó por última vez. Lo usa la sincronización con Segundo Cerebro. */
+    @ColumnInfo(name = "updated_at") val updatedAt: String = "",
 )
 
 /**
@@ -115,4 +117,17 @@ data class TrashEntryEntity(
     val title: String,
     @ColumnInfo(name = "deleted_at") val deletedAt: String,
     val payload: String,
+)
+
+/**
+ * Foto de cada fila en la última sincronización con Segundo Cerebro: un hash de su
+ * contenido. Comparando contra ella se sabe qué cambió o se borró sin tener que
+ * avisar desde cada lugar donde la app escribe. Vacía mientras no se conecta.
+ */
+@Entity(tableName = "sync_foto", primaryKeys = ["tabla", "id"])
+data class SyncFotoEntity(
+    val tabla: String,
+    val id: String,
+    val hash: String,
+    @ColumnInfo(name = "updated_at") val updatedAt: String,
 )

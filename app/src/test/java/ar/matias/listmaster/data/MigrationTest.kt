@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 class MigrationTest {
 
     @Test
-    fun `migrar de la version 2 a la 9 conserva proyectos, tareas y listas`() = runBlocking {
+    fun `migrar de la version 2 a la 10 conserva proyectos, tareas y listas`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "migration-test.db"
         context.deleteDatabase(name)
@@ -50,6 +50,7 @@ class MigrationTest {
                 ListMasterDatabase.MIGRATION_6_7,
                 ListMasterDatabase.MIGRATION_7_8,
                 ListMasterDatabase.MIGRATION_8_9,
+                ListMasterDatabase.MIGRATION_9_10,
             )
             .allowMainThreadQueries()
             .build()
@@ -66,9 +67,32 @@ class MigrationTest {
             assertEquals("Iron Man", data.lists.single().items.single().title)
             assertEquals(null, data.lists.single().parentId)
             assertTrue(data.trash.isEmpty())
+            // Versión 10: el ítem recibe una fecha de modificación y existe la foto de sincronización.
+            val sql = db.openHelper.readableDatabase
+            sql.query("SELECT updated_at FROM list_items WHERE id = 'i1'").use {
+                assertTrue(it.moveToFirst())
+                assertTrue(it.getString(0).isNotEmpty())
+            }
+            sql.query("SELECT COUNT(*) FROM sync_foto").use {
+                it.moveToFirst()
+                assertEquals(0, it.getInt(0))
+            }
         } finally {
             db.close()
             context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun `una base nueva arranca en la version 10`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, ListMasterDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            assertEquals(10, db.openHelper.readableDatabase.version)
+        } finally {
+            db.close()
         }
     }
 }

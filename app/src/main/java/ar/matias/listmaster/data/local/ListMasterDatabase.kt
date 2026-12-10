@@ -14,8 +14,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ListEntity::class,
         ListItemEntity::class,
         TrashEntryEntity::class,
+        SyncFotoEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class ListMasterDatabase : RoomDatabase() {
@@ -24,6 +25,7 @@ abstract class ListMasterDatabase : RoomDatabase() {
     abstract fun listDao(): ListDao
     abstract fun listItemDao(): ListItemDao
     abstract fun trashDao(): TrashDao
+    abstract fun syncDao(): SyncDao
 
     companion object {
         const val NAME = "list_master.db"
@@ -130,6 +132,29 @@ abstract class ListMasterDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Conexión opcional con Segundo Cerebro. Sólo agrega: una fecha de modificación
+         * en los ítems de lista y la tabla de fotos de sincronización (vacía hasta que
+         * el usuario conecta). No toca ningún dato existente.
+         */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE list_items ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''")
+                db.execSQL("UPDATE list_items SET updated_at = '" + java.time.Instant.now().toString() + "'")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS sync_foto (
+                        tabla TEXT NOT NULL,
+                        id TEXT NOT NULL,
+                        hash TEXT NOT NULL,
+                        updated_at TEXT NOT NULL,
+                        PRIMARY KEY(tabla, id)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
         fun create(context: Context): ListMasterDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
@@ -145,6 +170,7 @@ abstract class ListMasterDatabase : RoomDatabase() {
                     MIGRATION_6_7,
                     MIGRATION_7_8,
                     MIGRATION_8_9,
+                    MIGRATION_9_10,
                 )
                 .build()
     }
