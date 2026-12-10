@@ -5,6 +5,19 @@ import ar.matias.listmaster.data.AppPreferences
 import ar.matias.listmaster.data.ListMasterRepository
 import ar.matias.listmaster.data.local.ListMasterDatabase
 import ar.matias.listmaster.data.remote.WebSession
+import ar.matias.listmaster.data.sync.SyncAlmacen
+import ar.matias.listmaster.data.sync.SyncApiHttp
+import ar.matias.listmaster.data.sync.SyncCoordinador
+import ar.matias.listmaster.data.sync.SyncMotor
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 
 class ListMasterApplication : Application() {
 
@@ -24,5 +37,37 @@ class ListMasterApplication : Application() {
      *  se navegue. */
     val webSession: WebSession by lazy {
         WebSession(this, repository)
+    }
+
+    /** Conexión opcional con Segundo Cerebro. Apagada por defecto: no se usa la red. */
+    val syncAlmacen: SyncAlmacen by lazy { SyncAlmacen(database, preferences) }
+
+    val sincronizador: SyncCoordinador by lazy {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val ahora = { Instant.now().truncatedTo(ChronoUnit.MILLIS).toString() }
+        SyncCoordinador(
+            scope = scope,
+            ronda = {
+                val c = preferences.conexion.value
+                SyncMotor(
+                    almacen = syncAlmacen,
+                    api = SyncApiHttp(c.url, c.token),
+                    ahora = ahora,
+                    revGuardado = { preferences.conexion.value.rev },
+                    guardarRev = { rev ->
+                        val actual = preferences.conexion.value
+                        preferences.guardarEstadoSync(rev, actual.ultimaSync, actual.ultimoError)
+                    },
+                ).sincronizar()
+            },
+            activa = preferences.conexion
+                .map { it.activa && it.url.isNotBlank() }
+                .stateIn(scope, SharingStarted.Eagerly, false),
+            cambios = repository.observeData().map { }.drop(1),
+            alTerminar = { r ->
+                val actual = preferences.conexion.value
+                preferences.guardarEstadoSync(actual.rev, if (r.ok) ahora() else actual.ultimaSync, r.error)
+            },
+        )
     }
 }

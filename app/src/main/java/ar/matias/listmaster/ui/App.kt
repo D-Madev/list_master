@@ -86,6 +86,10 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
         val showDoneListItems by viewModel.showDoneListItems.collectAsStateWithLifecycle()
         val projectFilter by viewModel.projectFilter.collectAsStateWithLifecycle()
         val webSession by viewModel.webSession.collectAsStateWithLifecycle()
+        val conexion by viewModel.conexion.collectAsStateWithLifecycle()
+        val sincronizando by viewModel.sincronizando.collectAsStateWithLifecycle()
+        val buscandoPc by viewModel.buscandoPc.collectAsStateWithLifecycle()
+        val pcEncontradas by viewModel.pcEncontradas.collectAsStateWithLifecycle()
         val loaded by viewModel.loaded.collectAsStateWithLifecycle()
         val screen = viewModel.navigation.current
         val snackbarHostState = remember { SnackbarHostState() }
@@ -308,6 +312,15 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                             webSession = webSession,
                             onStartWebSession = viewModel::startWebSession,
                             onStopWebSession = viewModel::stopWebSession,
+                            conexion = conexion,
+                            sincronizando = sincronizando,
+                            buscandoPc = buscandoPc,
+                            pcEncontradas = pcEncontradas,
+                            onGuardarConexion = viewModel::guardarConexion,
+                            onActivarConexion = viewModel::activarConexion,
+                            onSincronizarAhora = viewModel::sincronizarAhora,
+                            onBuscarPc = viewModel::buscarPc,
+                            onOlvidarConexion = viewModel::olvidarConexion,
                             modifier = contentModifier,
                         )
 

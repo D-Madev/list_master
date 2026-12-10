@@ -36,6 +36,9 @@ class AppSmokeTest {
         composeRule.onNodeWithText("Ajustes").performClick()
         composeRule.onNodeWithText("Tema").assertIsDisplayed()
         composeRule.onNodeWithText("Tus Datos").assertExists()
+        // Conexión opcional con Segundo Cerebro: está, y arranca apagada.
+        composeRule.onNodeWithText("Segundo Cerebro").assertExists()
+        composeRule.onNodeWithText("Conectar con Segundo Cerebro").assertExists()
         composeRule.onNodeWithText("Acerca De").assertExists()
     }
 }

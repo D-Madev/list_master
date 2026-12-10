@@ -14,9 +14,13 @@
 
     <!-- Sin permisos de almacenamiento: los datos quedan en el celular y el
          export/import usa el selector de archivos del sistema. -->
+    <!-- usesCleartextTraffic: sólo se usa si el usuario conecta la app con Segundo Cerebro en su
+         propia PC, por la red local (http://192.168.x.x:8420). Sin esa conexión no hay ningún
+         pedido de red nuevo. -->
     <application
         android:name=".ListMasterApplication"
         android:allowBackup="false"
+        android:usesCleartextTraffic="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher"

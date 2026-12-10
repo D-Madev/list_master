@@ -9,7 +9,9 @@ import ar.matias.listmaster.ListMasterApplication
 import ar.matias.listmaster.R
 import ar.matias.listmaster.data.BackupCodec
 import ar.matias.listmaster.data.BackupException
+import ar.matias.listmaster.data.Conexion
 import ar.matias.listmaster.data.ThemeMode
+import ar.matias.listmaster.data.sync.Descubrimiento
 import ar.matias.listmaster.data.remote.WebSession
 import ar.matias.listmaster.domain.SearchKind
 import ar.matias.listmaster.domain.SearchResult
@@ -57,6 +59,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     val webSession: StateFlow<WebSession.Snapshot?> = container.webSession.snapshot
 
+    // Conexión opcional con Segundo Cerebro
+    val conexion: StateFlow<Conexion> = preferences.conexion
+    val sincronizando: StateFlow<Boolean> = container.sincronizador.sincronizando
+    private val _buscandoPc = MutableStateFlow(false)
+    val buscandoPc: StateFlow<Boolean> = _buscandoPc.asStateFlow()
+    private val _pcEncontradas = MutableStateFlow<List<String>>(emptyList())
+    val pcEncontradas: StateFlow<List<String>> = _pcEncontradas.asStateFlow()
+
     val navigation = Navigator()
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -72,6 +82,44 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun notify(message: String) {
         _messages.tryEmit(message)
+    }
+
+    fun guardarConexion(url: String, token: String) = preferences.configurarConexion(url, token)
+
+    fun activarConexion(activa: Boolean) {
+        preferences.activarConexion(activa)
+        if (activa) viewModelScope.launch { container.sincronizador.ahora() }
+    }
+
+    fun sincronizarAhora() {
+        viewModelScope.launch {
+            val r = container.sincronizador.ahora()
+            notify(if (r.ok) "Sincronizado con Segundo Cerebro" else (r.error ?: "No se pudo sincronizar"))
+        }
+    }
+
+    fun buscarPc() {
+        if (_buscandoPc.value) return
+        viewModelScope.launch {
+            _buscandoPc.value = true
+            val encontradas = Descubrimiento.buscar()
+            _pcEncontradas.value = encontradas
+            _buscandoPc.value = false
+            if (encontradas.isEmpty()) {
+                notify("No se encontró Segundo Cerebro en esta red. Revisá que la PC esté prendida y en el mismo Wi-Fi.")
+            }
+        }
+    }
+
+    /** Apaga la conexión y olvida el punto de sincronización. Los datos del celular no se tocan. */
+    fun olvidarConexion() {
+        viewModelScope.launch {
+            preferences.activarConexion(false)
+            preferences.reiniciarSync()
+            container.syncAlmacen.borrarFotos()
+            _pcEncontradas.value = emptyList()
+            notify("Conexión olvidada. Tus datos siguen en este celular.")
+        }
     }
 
     // Sesión web

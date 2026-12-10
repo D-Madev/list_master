@@ -46,6 +46,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import ar.matias.listmaster.BuildConfig
 import ar.matias.listmaster.R
+import ar.matias.listmaster.data.Conexion
 import ar.matias.listmaster.data.ThemeMode
 import ar.matias.listmaster.data.remote.WebSession
 import ar.matias.listmaster.ui.components.PrimaryButton
@@ -68,6 +69,15 @@ fun SettingsScreen(
     onStartWebSession: (Int) -> Unit,
     onStopWebSession: () -> Unit,
     modifier: Modifier = Modifier,
+    conexion: Conexion = Conexion(),
+    sincronizando: Boolean = false,
+    buscandoPc: Boolean = false,
+    pcEncontradas: List<String> = emptyList(),
+    onGuardarConexion: (String, String) -> Unit = { _, _ -> },
+    onActivarConexion: (Boolean) -> Unit = {},
+    onSincronizarAhora: () -> Unit = {},
+    onBuscarPc: () -> Unit = {},
+    onOlvidarConexion: () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -170,6 +180,28 @@ fun SettingsScreen(
             session = webSession,
             onStart = onStartWebSession,
             onStop = onStopWebSession,
+        )
+
+        SectionHeader(
+            text = stringResource(R.string.settings_connection),
+            modifier = Modifier.padding(top = 24.dp),
+        )
+        Text(
+            text = stringResource(R.string.settings_connection_help),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 12.dp),
+        )
+        ConexionBlock(
+            conexion = conexion,
+            sincronizando = sincronizando,
+            buscandoPc = buscandoPc,
+            pcEncontradas = pcEncontradas,
+            onGuardar = onGuardarConexion,
+            onActivar = onActivarConexion,
+            onSincronizarAhora = onSincronizarAhora,
+            onBuscarPc = onBuscarPc,
+            onOlvidar = onOlvidarConexion,
         )
 
         SectionHeader(
