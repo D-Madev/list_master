@@ -89,3 +89,12 @@ lado del servicio. El contenido que escribas es tuyo y queda en tu dispositivo.
 Si en el futuro la app incorpora sincronización o cualquier función que implique enviar
 datos, esta política y la app van a decirlo de forma explícita antes de activarla. La
 versión actual es **1.9.0** y es completamente local.
+
+## App Android: conexión opcional con tu propia PC
+
+La app de Android puede, **sólo si vos la activás** en Ajustes → Segundo Cerebro,
+sincronizar tus proyectos, tareas y listas con un servidor tuyo (Segundo Cerebro, en tu
+computadora) por la red local. Los datos viajan sin cifrar (HTTP) por tu Wi-Fi hacia la
+dirección que vos escribiste o elegiste; no pasan por ningún servicio externo ni por
+internet. Apagada, la app no hace ningún pedido de red por esto. La PWA no tiene esta
+función.

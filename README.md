@@ -6,7 +6,7 @@ Es una app Android propia. Los datos quedan en el celular, sin cuenta ni servido
 
 ## Estado
 
-**Versión 2.9.0.** La app está completa según el alcance acordado:
+**Versión 2.10.0** (Android; la PWA sigue en 2.9.0). La app está completa según el alcance acordado:
 
 - Proyectos con subproyectos hasta tres niveles, estados, prioridad opcional, ícono propio o emoji y un **objetivo** de texto libre para recordar para qué existe.
 - Listado de proyectos y listas en registros compactos que se despliegan en el lugar, con “Expandir Todo” / “Colapsar Todo”.
@@ -27,6 +27,7 @@ Es una app Android propia. Los datos quedan en el celular, sin cuenta ni servido
 - Export e import JSON con nombres de campo en español, validado y atómico.
 - Tema claro, oscuro o del sistema, guardado en el celular.
 - Base monocroma (blanco, negro y grises) con color semántico en prioridad, estado y progreso; detalle fiel a la tarjeta de referencia.
+- **Conexión opcional con Segundo Cerebro** (2.10.0, sólo Android): en Ajustes se puede conectar la app con tu propia PC por la red local. Entonces tus proyectos, tareas, listas y preferencias son los mismos en los dos lados, con sincronización en los dos sentidos, funcionamiento sin conexión y «gana el cambio más nuevo». **Viene apagada**: sin activarla la app funciona sola, igual que siempre, y no hace ningún pedido de red. Ver [Conectar con Segundo Cerebro](#conectar-con-segundo-cerebro-opcional).
 - Sin cuenta, sin nube, sin analytics ni permisos de almacenamiento. El permiso de red se usa para servir la Sesión Web dentro de la red local y, si escribís una ubicación con internet, para pedir sugerencias a OpenStreetMap (Nominatim). Esos pedidos llevan solo el texto que buscás, nunca el resto de tus datos.
 
 El APK listo para instalar se publica como **`listmaster.apk`** en la raíz del repo y, además, en la release de GitHub de la versión actual. El archivo de la raíz **sí se versiona**: es la copia que se puede descargar aunque falle la CI. Los demás APKs (debug, `app-release.apk`) quedan ignorados.
@@ -145,6 +146,20 @@ Cubre las mismas reglas de dominio y la compatibilidad del JSON con Android.
 El único respaldo es el export manual desde **Ajustes → Exportar Todo**. Genera un JSON con proyectos, tareas, listas y papelera. **Importar JSON** reemplaza todo el contenido después de validar el archivo; la app pide confirmación y ofrece exportar primero.
 
 El respaldo automático de Android está desactivado (`allowBackup="false"`) para que los datos no salgan del celular.
+
+## Conectar con Segundo Cerebro (opcional)
+
+Segundo Cerebro es el servidor personal de Matías (web + backend en su PC). Si lo tenés, en **Ajustes → Segundo Cerebro** podés:
+
+1. Tocar **Buscar en la red** (la PC y el celular tienen que estar en el mismo Wi-Fi) o escribir la dirección, por ejemplo `192.168.1.20` (se agrega el puerto 8420).
+2. Escribir la clave, si el servidor tiene `SC_TOKEN`.
+3. Activar **Conectar con Segundo Cerebro**.
+
+La primera vez, lo que ya tenés en el celular sube al servidor sin duplicarse y lo que hay en el servidor baja al celular. Después se sincroniza solo mientras la app está abierta (al abrirla, poco después de cada cambio y cada minuto). Sin conexión seguís trabajando y todo se envía al volver. Desconectar no borra nada del celular.
+
+Cómo funciona por dentro: cada fila se compara con una «foto» de la última sincronización (`sync_foto`, versión 10 de la base) para saber qué cambió o se borró; los borrados viajan como lápidas; por fila gana la fecha más nueva. El contrato del servidor está en el README de `second_brain_web` (`/api/lm/sync`). La lógica está en `data/sync/` y se prueba sin Android (`SyncNucleoTest`) y con Room (`SyncMotorTest`). Las pruebas `SyncServidorReal*Test` corren contra un servidor de verdad si definís `LM_SERVIDOR` (por ejemplo `LM_SERVIDOR=http://127.0.0.1:8420 ./gradlew testDebugUnitTest`).
+
+**Otra persona que usa List Master sola no tiene que hacer nada:** la conexión está apagada y la actualización conserva todos sus datos (la migración de la base sólo agrega).
 
 ## Flujo de cada cambio
 

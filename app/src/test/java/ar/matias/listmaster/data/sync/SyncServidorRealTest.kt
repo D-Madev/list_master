@@ -51,4 +51,13 @@ class SyncServidorRealTest {
         assertTrue(borrado.filas.single { it.id == p }.deleted)
         assertNotNull(borrado.rev)
     }
+
+    @Test
+    fun `la busqueda en la red local encuentra este servidor`() = runBlocking {
+        assumeTrue("define LM_SERVIDOR para correr esta prueba", !System.getenv("LM_SERVIDOR").isNullOrBlank())
+        val encontradas = Descubrimiento.buscar(tiempoMs = 20_000)
+        println("Descubrimiento encontró: $encontradas")
+        assertTrue("no encontró ningún servidor: $encontradas", encontradas.isNotEmpty())
+        assertTrue(encontradas.all { it.endsWith(":8420") })
+    }
 }
