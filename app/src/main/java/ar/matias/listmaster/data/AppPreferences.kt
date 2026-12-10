@@ -1,6 +1,9 @@
 package ar.matias.listmaster.data
 
 import android.content.Context
+import ar.matias.listmaster.data.sync.PreferenciasSync
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import ar.matias.listmaster.domain.model.Priority
 import ar.matias.listmaster.domain.model.ProjectFilter
 import ar.matias.listmaster.domain.model.ProjectStatus
@@ -14,7 +17,17 @@ enum class ThemeMode {
     SYSTEM,
 }
 
-class AppPreferences(context: Context) {
+/** Conexión opcional con Segundo Cerebro. Apagada por defecto: sin ella la app no usa la red. */
+data class Conexion(
+    val activa: Boolean = false,
+    val url: String = "",
+    val token: String = "",
+    val rev: Int = 0,
+    val ultimaSync: String? = null,
+    val ultimoError: String? = null,
+)
+
+class AppPreferences(context: Context) : PreferenciasSync {
 
     private val preferences = context.applicationContext.getSharedPreferences(
         "list_master_settings",
@@ -64,6 +77,72 @@ class AppPreferences(context: Context) {
         _projectFilter.value = filter
     }
 
+    private val _conexion = MutableStateFlow(cargarConexion())
+    val conexion: StateFlow<Conexion> = _conexion.asStateFlow()
+
+    fun configurarConexion(url: String, token: String) {
+        val limpia = normalizarUrl(url)
+        preferences.edit().putString(KEY_SYNC_URL, limpia).putString(KEY_SYNC_TOKEN, token.trim()).apply()
+        _conexion.value = _conexion.value.copy(url = limpia, token = token.trim())
+    }
+
+    fun activarConexion(activa: Boolean) {
+        preferences.edit().putBoolean(KEY_SYNC_ACTIVA, activa).apply()
+        _conexion.value = _conexion.value.copy(activa = activa)
+    }
+
+    fun guardarEstadoSync(rev: Int, ultimaSync: String?, error: String?) {
+        preferences.edit()
+            .putInt(KEY_SYNC_REV, rev)
+            .putString(KEY_SYNC_ULTIMA, ultimaSync)
+            .putString(KEY_SYNC_ERROR, error)
+            .apply()
+        _conexion.value = _conexion.value.copy(rev = rev, ultimaSync = ultimaSync, ultimoError = error)
+    }
+
+    /** Olvida hasta dónde se había sincronizado (al desconectar): la próxima vez se compara todo. */
+    fun reiniciarSync() = guardarEstadoSync(0, null, null)
+
+    // --- preferencias que viajan a Segundo Cerebro (PreferenciasSync) -------
+
+    override fun leer(): Map<String, String> {
+        val salida = linkedMapOf<String, String>()
+        for (clave in CLAVES_SYNC) {
+            if (!preferences.contains(clave)) continue
+            when (clave) {
+                KEY_SHOW_DONE, KEY_SHOW_DONE_LIST_ITEMS ->
+                    salida[clave] = preferences.getBoolean(clave, false).toString()
+                else -> preferences.getStringSet(clave, null)?.let {
+                    salida[clave] = gson.toJson(it.sorted())
+                }
+            }
+        }
+        return salida
+    }
+
+    override fun escribir(clave: String, valor: String) {
+        when (clave) {
+            KEY_SHOW_DONE -> setShowDoneTasks(valor.toBoolean())
+            KEY_SHOW_DONE_LIST_ITEMS -> setShowDoneListItems(valor.toBoolean())
+            KEY_FILTER_STATUSES, KEY_FILTER_PRIORITIES -> {
+                val conjunto = runCatching {
+                    gson.fromJson<List<String>>(valor, object : TypeToken<List<String>>() {}.type)
+                }.getOrNull()?.toSet() ?: return
+                preferences.edit().putStringSet(clave, conjunto).apply()
+                _projectFilter.value = loadProjectFilter()
+            }
+        }
+    }
+
+    private fun cargarConexion() = Conexion(
+        activa = preferences.getBoolean(KEY_SYNC_ACTIVA, false),
+        url = preferences.getString(KEY_SYNC_URL, "").orEmpty(),
+        token = preferences.getString(KEY_SYNC_TOKEN, "").orEmpty(),
+        rev = preferences.getInt(KEY_SYNC_REV, 0),
+        ultimaSync = preferences.getString(KEY_SYNC_ULTIMA, null),
+        ultimoError = preferences.getString(KEY_SYNC_ERROR, null),
+    )
+
     private fun loadThemeMode(): ThemeMode {
         val stored = preferences.getString(KEY_THEME, null) ?: return ThemeMode.SYSTEM
         return runCatching { ThemeMode.valueOf(stored) }.getOrDefault(ThemeMode.SYSTEM)
@@ -81,7 +160,28 @@ class AppPreferences(context: Context) {
         return ProjectFilter(statuses = statuses, priorities = priorities)
     }
 
-    private companion object {
+    companion object {
+        /** `192.168.1.20` → `http://192.168.1.20:8420`; respeta esquema y puerto si ya vienen. */
+        fun normalizarUrl(crudo: String): String {
+            var url = crudo.trim().trimEnd('/')
+            if (url.isEmpty()) return ""
+            if (!url.contains("://")) url = "http://$url"
+            val sinEsquema = url.substringAfter("://")
+            val autoridad = sinEsquema.substringBefore('/')
+            if (!autoridad.contains(':') && url.startsWith("http://")) url += ":8420"
+            return url
+        }
+
+        private val gson = Gson()
+        private val CLAVES_SYNC = listOf(
+            "show_done_tasks", "show_done_list_items", "filter_statuses", "filter_priorities",
+        )
+        private const val KEY_SYNC_ACTIVA = "sync_activa"
+        private const val KEY_SYNC_URL = "sync_url"
+        private const val KEY_SYNC_TOKEN = "sync_token"
+        private const val KEY_SYNC_REV = "sync_rev"
+        private const val KEY_SYNC_ULTIMA = "sync_ultima"
+        private const val KEY_SYNC_ERROR = "sync_error"
         const val KEY_THEME = "theme_mode"
         const val KEY_SHOW_DONE = "show_done_tasks"
         const val KEY_SHOW_DONE_LIST_ITEMS = "show_done_list_items"
