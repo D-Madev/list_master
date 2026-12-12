@@ -27,7 +27,7 @@ import {
   taskBlockedBy,
   trashDaysLeft,
 } from './domain.js';
-import { escapeHtml, icon, projectIconMarkup } from './icons.js';
+import { escapeHtml, icon, projectIconMarkup, projectThumbMarkup } from './icons.js';
 import { highlightHtml } from './search.js';
 import { SHORTCUT_ACTIONS, formatCombo, isMacPlatform } from './shortcuts.js';
 
@@ -270,7 +270,7 @@ function renderProjectCard(project, ctx) {
 
   if (!expanded) {
     return `<button class="compact-row" data-action="toggle-expand-project" data-id="${escapeHtml(project.id)}" data-drop-project="${escapeHtml(project.id)}">
-      <span class="icon-tile ${project.parentId ? 'sub' : ''}">${projectIconMarkup(project)}</span>
+      <span class="icon-tile ${project.parentId ? 'sub' : ''}">${projectThumbMarkup(project)}</span>
       <span class="compact-main">
         <span class="compact-title-row">
           <span class="compact-title ${project.status === 'Cancelado' ? 'muted' : ''}">${escapeHtml(project.title)}</span>
@@ -287,6 +287,7 @@ function renderProjectCard(project, ctx) {
   const doneToggle = doneToggleHtml(done, settings.showDoneTasks, hasTasks(progress));
 
   return `<article class="card project-card" data-drop-project="${escapeHtml(project.id)}">
+    ${project.cover ? `<img class="project-cover" src="${escapeHtml(project.cover)}" alt="Portada de ${escapeHtml(project.title)}">` : ''}
     <div class="card-head">
       <button class="card-open" data-action="open-project" data-id="${escapeHtml(project.id)}">
         <span class="icon-tile ${project.parentId ? 'sub' : ''}">${projectIconMarkup(project)}</span>
@@ -352,6 +353,7 @@ function renderProjectDetail(ctx) {
        <span class="detail-title">${escapeHtml(project.title)}</span>
        <button class="icon-button" data-action="project-menu" data-id="${escapeHtml(project.id)}" aria-label="Más Opciones De ${escapeHtml(project.title)}">${icon('more')}</button>`,
     )}
+    ${project.cover ? `<img class="project-cover detail-cover" src="${escapeHtml(project.cover)}" alt="Portada de ${escapeHtml(project.title)}">` : ''}
     ${breadcrumbHtml({
       rootLabel: 'Proyectos',
       rootAction: 'tab',

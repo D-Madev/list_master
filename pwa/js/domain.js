@@ -8,6 +8,8 @@ export const MAX_SUBLIST_DEPTH = 3;
 export const MAX_ICON_LENGTH = 32;
 export const MAX_DESCRIPTION_LENGTH = 2000;
 export const MAX_LOCATION_LENGTH = 200;
+export const MAX_COVER_LENGTH = 1500000;
+export const MAX_COVER_DIMENSION = 1280;
 export const TRASH_RETENTION_DAYS = 30;
 export const MAX_TRASH_ENTRIES = 100;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -586,6 +588,27 @@ export function normalizeIcon(raw) {
     throw new DomainError(`El ícono no puede superar los ${MAX_ICON_LENGTH} caracteres.`);
   }
   return clean || null;
+}
+
+/** La portada viaja como data URI para que el respaldo y Android la entiendan. */
+export function normalizeCover(raw) {
+  const clean = String(raw ?? '').trim();
+  if (!clean) return null;
+  if (clean.length > MAX_COVER_LENGTH) {
+    throw new DomainError('La portada es demasiado grande.');
+  }
+  if (!isCoverDataUri(clean)) {
+    throw new DomainError('La portada no es una imagen válida.');
+  }
+  return clean;
+}
+
+export function isCoverDataUri(value) {
+  if (!value.startsWith('data:image/')) return false;
+  const marker = value.indexOf(';base64,');
+  if (marker <= 'data:image/'.length) return false;
+  if (/\s/.test(value)) return false;
+  return value.length > marker + ';base64,'.length;
 }
 
 export function newId() {

@@ -72,9 +72,11 @@ class ListMasterRepository(
         priority: Priority? = null,
         icon: String? = null,
         description: String = "",
+        cover: String? = null,
     ): String {
         val clean = Validation.title(title)
         val cleanDescription = Validation.description(description)
+        val cleanCover = Validation.cover(cover)
         if (parentId != null) {
             val projects = projectDao.getAll().mapNotNull { it.toDomain() }
             val depth = ProjectTree.depthOf(parentId, projects)
@@ -96,6 +98,7 @@ class ListMasterRepository(
                 updatedAt = timestamp,
                 icon = Validation.icon(icon),
                 description = cleanDescription,
+                cover = cleanCover,
             ).toEntity(),
         )
         return id
@@ -108,10 +111,12 @@ class ListMasterRepository(
         priority: Priority?,
         icon: String? = null,
         description: String = "",
+        cover: String? = null,
     ) {
         val existing = projectDao.getById(id) ?: throw IllegalArgumentException("El proyecto ya no existe.")
         val clean = Validation.title(title)
         val cleanDescription = Validation.description(description)
+        val cleanCover = Validation.cover(cover)
         projectDao.upsert(
             existing.copy(
                 title = clean,
@@ -120,6 +125,7 @@ class ListMasterRepository(
                 updatedAt = now().toString(),
                 icon = Validation.icon(icon),
                 description = cleanDescription,
+                cover = cleanCover,
             ),
         )
     }

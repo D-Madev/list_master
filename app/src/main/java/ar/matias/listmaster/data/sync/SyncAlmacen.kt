@@ -37,7 +37,7 @@ class SyncAlmacen(
             FilaSync(Tablas.PROYECTOS, it.id, it.updatedAt, false, linkedMapOf(
                 "title" to it.title, "status" to it.status, "parent_id" to it.parentId,
                 "priority" to it.priority, "created_at" to it.createdAt,
-                "icon" to it.icon, "description" to it.description,
+                "icon" to it.icon, "description" to it.description, "cover" to it.cover,
             ))
         }
         db.taskDao().getAll().mapTo(filas) {
@@ -100,6 +100,7 @@ class SyncAlmacen(
                     parentId = texto(it, "parent_id"), priority = texto(it, "priority"),
                     createdAt = texto(it, "created_at") ?: it.updatedAt, updatedAt = it.updatedAt,
                     icon = texto(it, "icon"), description = texto(it, "description"),
+                    cover = texto(it, "cover"),
                 ))
             }
             vivas.filter { it.tabla == Tablas.TAREAS }.forEach {

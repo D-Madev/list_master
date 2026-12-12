@@ -25,6 +25,7 @@ function fixture() {
         parentId: null,
         priority: 'Alta',
         icon: 'home',
+        cover: 'data:image/jpeg;base64,AAAA',
         createdAt: AT,
         updatedAt: AT,
       },
@@ -100,13 +101,15 @@ test('el export usa el formato de la app Android', () => {
   assert.ok(!Number.isNaN(Date.parse(parsed.exportado)));
   const encodedTask = parsed.tareas.find((task) => task.id === ids.taskRoot);
   const encodedDone = parsed.tareas.find((task) => task.id === ids.taskChild);
-  assert.deepEqual(Object.keys(parsed.proyectos[0]), [
+  const encodedRoot = parsed.proyectos.find((project) => project.id === ids.root);
+  assert.deepEqual(Object.keys(encodedRoot), [
     'id',
     'titulo',
     'estado',
     'proyecto_padre',
     'prioridad',
     'icono',
+    'portada',
     'creado',
     'actualizado',
   ]);
@@ -138,6 +141,7 @@ test('encode/decode conserva proyectos, tareas y listas', () => {
   assert.equal(root.title, 'Casa');
   assert.equal(root.priority, 'Alta');
   assert.equal(root.icon, 'home');
+  assert.equal(root.cover, 'data:image/jpeg;base64,AAAA');
 
   const child = decoded.projects.find((project) => project.id === ids.child);
   assert.equal(child.parentId, ids.root);
@@ -209,6 +213,14 @@ test('decode valida referencias, ids repetidos y fechas', () => {
   const longLocation = JSON.parse(encodeBackup(fixture()));
   longLocation.tareas[0].ubicacion = 'x'.repeat(201);
   assert.throws(() => decodeBackup(JSON.stringify(longLocation)), /ubicación demasiado larga/);
+
+  const badCover = JSON.parse(encodeBackup(fixture()));
+  badCover.proyectos[0].portada = 'https://ejemplo.com/foto.jpg';
+  assert.throws(() => decodeBackup(JSON.stringify(badCover)), /portada no es una imagen válida/);
+
+  const hugeCover = JSON.parse(encodeBackup(fixture()));
+  hugeCover.proyectos[0].portada = `data:image/jpeg;base64,${'A'.repeat(1500000)}`;
+  assert.throws(() => decodeBackup(JSON.stringify(hugeCover)), /portada es demasiado grande/);
 });
 
 test('decode rechaza listas con ciclos o demasiada profundidad', () => {

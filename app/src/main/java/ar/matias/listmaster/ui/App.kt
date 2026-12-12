@@ -371,7 +371,7 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                             parentId = current.parentId,
                             projects = data.projects,
                             onBack = viewModel::back,
-                            onCreate = { title, parentId, status, priority, icon, description ->
+                            onCreate = { title, parentId, status, priority, icon, description, cover ->
                                 viewModel.createProject(
                                     title,
                                     parentId,
@@ -379,9 +379,10 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                                     priority,
                                     icon,
                                     description,
+                                    cover,
                                 )
                             },
-                            onUpdate = { id, title, status, priority, icon, newParentId, description ->
+                            onUpdate = { id, title, status, priority, icon, newParentId, description, cover ->
                                 viewModel.updateProject(
                                     id,
                                     title,
@@ -390,6 +391,7 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                                     icon,
                                     newParentId,
                                     description,
+                                    cover,
                                 )
                             },
                             modifier = contentModifier,

@@ -18,6 +18,7 @@ import {
   mergeReorder,
   moveItemBetweenLists,
   newId,
+  normalizeCover,
   normalizeDescription,
   normalizeLocation,
   normalizeTitle,
@@ -272,6 +273,16 @@ test('los títulos, la descripción y la ubicación se validan', () => {
   assert.equal(normalizeLocation('  Ferretería  '), 'Ferretería');
   assert.equal(normalizeLocation(null), '');
   assert.throws(() => normalizeLocation('x'.repeat(201)), DomainError);
+});
+
+test('la portada se valida como data URI de imagen', () => {
+  const cover = 'data:image/jpeg;base64,AAAA';
+  assert.equal(normalizeCover(cover), cover);
+  assert.equal(normalizeCover(''), null);
+  assert.equal(normalizeCover(null), null);
+  assert.throws(() => normalizeCover('https://ejemplo.com/foto.jpg'), DomainError);
+  assert.throws(() => normalizeCover('data:text/plain;base64,AAAA'), DomainError);
+  assert.throws(() => normalizeCover('x'.repeat(1500001)), DomainError);
 });
 
 test('newId genera UUID válidos', () => {

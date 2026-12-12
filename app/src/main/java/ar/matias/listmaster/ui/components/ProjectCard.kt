@@ -91,12 +91,21 @@ fun ProjectCompactRow(
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ProjectIconTile(
-            project = project,
-            contentDescription = null,
-            size = 32,
-            modifier = Modifier.clip(RoundedCornerShape(10.dp)),
-        )
+        if (project.cover != null) {
+            ProjectCoverImage(
+                cover = project.cover,
+                contentDescription = null,
+                modifier = Modifier.size(32.dp),
+                shape = RoundedCornerShape(10.dp),
+            )
+        } else {
+            ProjectIconTile(
+                project = project,
+                contentDescription = null,
+                size = 32,
+                modifier = Modifier.clip(RoundedCornerShape(10.dp)),
+            )
+        }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -199,6 +208,17 @@ internal fun ProjectCard(
             )
             .padding(16.dp),
     ) {
+        if (project.cover != null) {
+            ProjectCoverImage(
+                cover = project.cover,
+                contentDescription = stringResource(R.string.cd_project_cover, project.title),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(140.dp),
+                shape = RoundedCornerShape(14.dp),
+            )
+            Spacer(Modifier.height(14.dp))
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             ProjectIconTile(
                 project = project,

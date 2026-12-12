@@ -120,6 +120,7 @@ internal object TrashCodec {
         addProperty("updatedAt", project.updatedAt.toString())
         addProperty("icon", project.icon)
         addProperty("description", project.description)
+        addProperty("cover", project.cover)
     }
 
     private fun taskJson(task: Task): JsonObject = JsonObject().apply {
@@ -170,6 +171,7 @@ internal object TrashCodec {
         updatedAt = obj.optionalInstant("updatedAt") ?: obj.requiredInstant("createdAt", "proyecto"),
         icon = obj.optionalString("icon"),
         description = obj.optionalString("description").orEmpty(),
+        cover = obj.optionalString("cover"),
     )
 
     private fun taskFromJson(obj: JsonObject): Task = Task(

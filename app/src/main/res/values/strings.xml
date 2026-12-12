@@ -59,6 +59,13 @@
     <string name="project_objective_label">Objetivo</string>
     <string name="project_objective_placeholder">Para qué existe este proyecto</string>
     <string name="project_objective_empty">Agregar un objetivo…</string>
+    <string name="project_cover_label">Portada</string>
+    <string name="project_cover_choose">Elegir Imagen</string>
+    <string name="project_cover_change">Cambiar Imagen</string>
+    <string name="project_cover_remove">Quitar Portada</string>
+    <string name="project_cover_loading">Preparando la imagen…</string>
+    <string name="project_cover_error">No se pudo cargar esa imagen. Probá con otra.</string>
+    <string name="cd_project_cover">Portada de %1$s</string>
     <string name="project_status_label">Estado</string>
     <string name="project_priority_label">Prioridad</string>
     <string name="project_parent_label">Proyecto Padre</string>

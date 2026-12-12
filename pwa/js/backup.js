@@ -12,6 +12,7 @@ import {
   PRIORITIES,
   PROJECT_STATUSES,
   listDepth,
+  normalizeCover,
   projectDepth,
   wouldCreateTaskCycle,
 } from './domain.js';
@@ -39,6 +40,7 @@ export function encodeBackup(data, exportedAt = new Date().toISOString()) {
         prioridad: project.priority ?? null,
         icono: project.icon ?? null,
         ...(project.description ? { descripcion: project.description } : {}),
+        ...(project.cover ? { portada: project.cover } : {}),
         creado: project.createdAt,
         actualizado: project.updatedAt,
       })),
@@ -212,6 +214,15 @@ function parseProject(element, index, ids) {
   const updatedAt = optionalInstant(object, 'actualizado', 'actualizado') ?? createdAt;
   const parentId = optionalString(object, 'proyecto_padre');
   if (parentId !== null) validateUuid(parentId, `El proyecto ${quote(title)}`);
+  let cover = null;
+  const portada = optionalString(object, 'portada');
+  if (portada !== null) {
+    try {
+      cover = normalizeCover(portada);
+    } catch (error) {
+      throw new BackupError(error.message);
+    }
+  }
   return {
     id,
     title,
@@ -220,6 +231,7 @@ function parseProject(element, index, ids) {
     priority,
     icon: icon && icon.trim() ? icon.trim() : null,
     description,
+    cover,
     createdAt,
     updatedAt,
   };

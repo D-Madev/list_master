@@ -26,6 +26,7 @@
 | `proyecto_padre` | UUID o `null` | No | `null` = proyecto raíz |
 | `prioridad` | enum o `null` | No | **Propuesta:** `Alta`, `Media`, `Baja`; ver decisión 1 |
 | `descripcion` | texto | No | Objetivo del proyecto, hasta 2000 caracteres; vacío por defecto |
+| `portada` | data URI o `null` | No | Imagen ya achicada, como `data:image/jpeg;base64,…`; máximo 1,5 MB |
 | `creado` | ISO-8601 UTC | Sí | Para orden estable y export |
 | `actualizado` | ISO-8601 UTC | Sí | Último cambio de la fila del proyecto |
 
@@ -151,6 +152,7 @@ La exclusión de subárboles cancelados está implementada en `ProgressCalculato
       "proyecto_padre": null,
       "prioridad": "Alta",
       "descripcion": "Rediseñar el sitio de la marca",
+      "portada": "data:image/jpeg;base64,…",
       "creado": "2026-10-20T12:15:00Z",
       "actualizado": "2026-10-29T17:30:00Z"
     }
@@ -242,6 +244,7 @@ La exclusión de subárboles cancelados está implementada en `ProgressCalculato
   - `list_items.list_id → lists.id` `ON DELETE CASCADE`.
 - Índices en `parent_id`, `project_id`, `list_id` y `position`.
 - Fechas de creación/actualización como `TEXT` ISO-8601 UTC; `fecha` como `TEXT` `YYYY-MM-DD`.
+- La portada del proyecto se guarda como `TEXT` con un data URI JPEG ya achicado (máximo 1,5 MB). No hay archivos sueltos: así viaja igual en Room, en el respaldo JSON y en la Sesión Web.
 - Los IDs se generan con UUID v4; al importar se acepta cualquier UUID válido (v1–v5), para no cerrar la puerta a A.R.G.O.S.
 - Esquema de Room exportado a `app/schemas/` y commiteado.
 - El progreso no tiene columna: se calcula en un caso de uso puro.
@@ -273,6 +276,7 @@ La exclusión de subárboles cancelados está implementada en `ProgressCalculato
 | 22 | **Ubicación de la tarea** | Texto libre opcional (`ubicacion`), hasta 200 caracteres; se muestra en el detalle y viaja en el respaldo |
 | 23 | **Sesión Web** | El celular sirve la PWA y una API mínima por la red local; ver `0004-sesion-web.md` |
 | 24 | **Objetivo del proyecto** | `descripcion` opcional de hasta 2000 caracteres, editable en el formulario y en el detalle |
+| 26 | **Portada del proyecto** | `portada` opcional como data URI JPEG achicado a 1280 px y máximo 1,5 MB; se elige desde el formulario y se ve en fila, tarjeta y detalle. Room sube a la versión 11 con `ALTER TABLE projects ADD COLUMN cover TEXT` |
 | 25 | **Dependencias entre tareas** | `depende_de` opcional, entre tareas de cualquier proyecto o lista; se validan ciclos y la tarea queda bloqueada hasta completar la previa |
 | 12 | **Listas en subproyectos** | Se pueden vincular a cualquier nodo del árbol, no solo a raíces |
 | 13 | **Fechas** | Solo vencimiento (`YYYY-MM-DD`), sin hora, sin recordatorios |

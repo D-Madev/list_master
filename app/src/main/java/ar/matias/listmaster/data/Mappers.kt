@@ -28,6 +28,7 @@ fun ProjectEntity.toDomain(): Project? {
         updatedAt = Instant.parse(updatedAt),
         icon = icon,
         description = description.orEmpty(),
+        cover = cover,
     )
 }
 
@@ -41,6 +42,7 @@ fun Project.toEntity(): ProjectEntity = ProjectEntity(
     updatedAt = updatedAt.toString(),
     icon = icon,
     description = description.ifEmpty { null },
+    cover = cover,
 )
 
 fun TaskEntity.toDomain(): Task = Task(

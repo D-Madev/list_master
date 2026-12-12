@@ -3,8 +3,10 @@ package ar.matias.listmaster.data
 import ar.matias.listmaster.domain.ListTree
 import ar.matias.listmaster.domain.ProjectTree
 import ar.matias.listmaster.domain.TaskDependencies
+import ar.matias.listmaster.domain.Validation
 import ar.matias.listmaster.domain.model.AppData
 import ar.matias.listmaster.domain.model.ListItem
+import ar.matias.listmaster.domain.model.MAX_COVER_LENGTH
 import ar.matias.listmaster.domain.model.MAX_DESCRIPTION_LENGTH
 import ar.matias.listmaster.domain.model.MAX_ICON_LENGTH
 import ar.matias.listmaster.domain.model.MAX_ITEM_TITLE_LENGTH
@@ -69,6 +71,9 @@ object BackupCodec {
                     addProperty("icono", project.icon)
                     if (project.description.isNotEmpty()) {
                         addProperty("descripcion", project.description)
+                    }
+                    if (!project.cover.isNullOrEmpty()) {
+                        addProperty("portada", project.cover)
                     }
                     addProperty("creado", project.createdAt.toString())
                     addProperty("actualizado", project.updatedAt.toString())
@@ -305,6 +310,14 @@ object BackupCodec {
         if (description.length > MAX_DESCRIPTION_LENGTH) {
             throw BackupException("El proyecto «$title» tiene un objetivo demasiado largo.")
         }
+        val cover = obj.optionalString("portada")?.trim()?.takeIf { it.isNotEmpty() }?.also { value ->
+            if (value.length > MAX_COVER_LENGTH) {
+                throw BackupException("El proyecto «$title» tiene una portada demasiado grande.")
+            }
+            if (!Validation.isCoverDataUri(value)) {
+                throw BackupException("El proyecto «$title» tiene una portada inválida.")
+            }
+        }
         val createdAt = obj.requireInstant("creado", "proyecto «$title»")
         val updatedAt = obj.optionalInstant("actualizado") ?: createdAt
         return Project(
@@ -319,6 +332,7 @@ object BackupCodec {
             updatedAt = updatedAt,
             icon = icon,
             description = description,
+            cover = cover,
         )
     }
 

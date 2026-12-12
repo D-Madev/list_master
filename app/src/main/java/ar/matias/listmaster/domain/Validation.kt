@@ -1,5 +1,6 @@
 package ar.matias.listmaster.domain
 
+import ar.matias.listmaster.domain.model.MAX_COVER_LENGTH
 import ar.matias.listmaster.domain.model.MAX_DESCRIPTION_LENGTH
 import ar.matias.listmaster.domain.model.MAX_ICON_LENGTH
 import ar.matias.listmaster.domain.model.MAX_ITEM_TITLE_LENGTH
@@ -43,5 +44,26 @@ object Validation {
             "El ícono no puede superar los $MAX_ICON_LENGTH caracteres."
         }
         return clean
+    }
+
+    /** La portada viaja como data URI para que el respaldo y la PWA la entiendan. */
+    fun cover(raw: String?): String? {
+        val clean = raw?.trim().orEmpty()
+        if (clean.isEmpty()) return null
+        require(clean.length <= MAX_COVER_LENGTH) {
+            "La portada es demasiado grande."
+        }
+        require(isCoverDataUri(clean)) {
+            "La portada no es una imagen válida."
+        }
+        return clean
+    }
+
+    fun isCoverDataUri(value: String): Boolean {
+        if (!value.startsWith("data:image/")) return false
+        val marker = value.indexOf(";base64,")
+        if (marker <= "data:image/".length) return false
+        if (value.any { it.isWhitespace() }) return false
+        return value.length > marker + ";base64,".length
     }
 }

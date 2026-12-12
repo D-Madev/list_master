@@ -5,6 +5,8 @@ import {
   ALL_PRIORITIES,
   DEFAULT_STATUSES,
   DomainError,
+  MAX_COVER_DIMENSION,
+  MAX_COVER_LENGTH,
   MAX_ITEM_TITLE_LENGTH,
   MAX_SUBPROJECT_DEPTH,
   MAX_TRASH_ENTRIES,
@@ -20,6 +22,7 @@ import {
   listDepth,
   mergeReorder,
   moveItemBetweenLists,
+  normalizeCover,
   normalizeDescription,
   normalizeIcon,
   normalizeLocation,
@@ -60,7 +63,7 @@ import {
 } from './views.js';
 import { createSearchIndex, foldText, highlightHtml } from './search.js';
 
-const APP_VERSION = '2.9.0';
+const APP_VERSION = '2.11.0';
 // Tachar tarda en verse y la fila se va suave: se re-renderiza al final.
 const COMPLETION_LEAVE_MS = 620;
 const COMPLETION_TOTAL_MS = 900;
@@ -737,6 +740,22 @@ function renderProjectSheet(sheet, index) {
           ${fieldLabel('target', 'Objetivo', { optional: true })}
           <textarea class="input textarea" name="description" maxlength="2000" rows="3" autocapitalize="sentences" placeholder="Para qué existe este proyecto">${escapeHtml(draft.description)}</textarea>
         </label>
+        <div class="field field-cover">
+          ${fieldLabel('image', 'Portada', { optional: true })}
+          ${
+            draft.cover
+              ? `<img class="cover-preview" src="${escapeHtml(draft.cover)}" alt="Portada de ${escapeHtml(draft.title || 'el proyecto')}">`
+              : `<div class="cover-preview is-empty">${icon('image', 'cover-placeholder-icon')}<span>Sin portada</span></div>`
+          }
+          <div class="cover-actions">
+            <label class="text-button cover-pick">
+              ${draft.cover ? 'Cambiar Imagen' : 'Elegir Imagen'}
+              <input type="file" name="coverFile" accept="image/*" aria-label="Elegir portada">
+            </label>
+            ${draft.cover ? `<button type="button" class="text-button danger" data-action="remove-project-cover">Quitar Portada</button>` : ''}
+          </div>
+          <p class="help">Se achica sola para viajar en el respaldo.</p>
+        </div>
         <div class="field field-icon">
           ${fieldLabel('star', 'Ícono')}
           <div class="icon-grid">
@@ -1364,6 +1383,23 @@ function onChange(event) {
     render({ preserveScroll: true });
     return;
   }
+  if (target.matches('input[name="coverFile"]')) {
+    const sheet = sheets[sheets.length - 1];
+    const file = target.files && target.files[0];
+    target.value = '';
+    if (!sheet || sheet.type !== 'project' || !file) return;
+    projectCoverFromFile(file)
+      .then((cover) => {
+        sheet.draft.cover = cover;
+        sheet.error = null;
+        renderOverlay();
+      })
+      .catch((error) => {
+        sheet.error = error.message || 'No pudimos cargar esa imagen.';
+        renderOverlay();
+      });
+    return;
+  }
   if (target.matches('input[name="dueDate"]')) {
     const sheet = sheets[sheets.length - 1];
     if (sheet && sheet.type === 'task') {
@@ -1376,6 +1412,51 @@ function onChange(event) {
     const sheet = sheets[sheets.length - 1];
     if (sheet && sheet.type === 'item') sheet.draft.done = target.checked;
   }
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new DomainError('No pudimos leer esa imagen.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function loadImageElement(src) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new DomainError('No pudimos leer esa imagen.'));
+    image.src = src;
+  });
+}
+
+/** Achica la foto en el propio navegador y la deja como data URI JPEG. */
+async function projectCoverFromFile(file) {
+  if (!file.type || !file.type.startsWith('image/')) {
+    throw new DomainError('Elegí un archivo de imagen.');
+  }
+  const source = await readFileAsDataUrl(file);
+  const image = await loadImageElement(source);
+  let scale = Math.min(
+    1,
+    MAX_COVER_DIMENSION / Math.max(image.width || 1, image.height || 1),
+  );
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round((image.width || 1) * scale));
+    canvas.height = Math.max(1, Math.round((image.height || 1) * scale));
+    const context = canvas.getContext('2d');
+    if (!context) throw new DomainError('No pudimos preparar esa imagen.');
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const cover = canvas.toDataURL('image/jpeg', 0.78 - attempt * 0.12);
+    if (cover.length <= MAX_COVER_LENGTH) return cover;
+    scale *= 0.75;
+  }
+  throw new DomainError('La imagen es demasiado grande. Probá con una más chica.');
 }
 
 function onInput(event) {
@@ -2000,6 +2081,15 @@ function handleAction(action, element, event) {
       });
       return;
     }
+    case 'remove-project-cover': {
+      const sheet = sheets[sheets.length - 1];
+      if (sheet && sheet.type === 'project') {
+        sheet.draft.cover = null;
+        sheet.error = null;
+        renderOverlay();
+      }
+      return;
+    }
     case 'pick-icon': {
       const sheet = sheets[sheets.length - 1];
       if (sheet && sheet.type === 'project') {
@@ -2225,6 +2315,7 @@ function openProjectSheet(projectId, parentId) {
       priority: project?.priority || null,
       icon: project?.icon || null,
       description: project?.description || '',
+      cover: project?.cover || null,
       parentId: project ? project.parentId || null : parentId || null,
     },
     error: null,
@@ -2355,6 +2446,7 @@ function saveProjectSheet(sheet) {
   const title = normalizeTitle(draft.title);
   const description = normalizeDescription(draft.description);
   const icon = normalizeIcon(draft.icon);
+  const cover = normalizeCover(draft.cover);
   if (!PROJECT_STATUSES.some((status) => status.value === draft.status)) {
     throw new DomainError('Elegí un estado válido.');
   }
@@ -2388,6 +2480,7 @@ function saveProjectSheet(sheet) {
     project.priority = priority;
     project.icon = icon;
     project.description = description;
+    project.cover = cover;
     project.parentId = parentId;
     project.updatedAt = timestamp;
     persist();
@@ -2405,6 +2498,7 @@ function saveProjectSheet(sheet) {
     priority,
     icon,
     description,
+    cover,
     createdAt: timestamp,
     updatedAt: timestamp,
   });

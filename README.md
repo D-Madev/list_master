@@ -6,9 +6,9 @@ Es una app Android propia. Los datos quedan en el celular, sin cuenta ni servido
 
 ## Estado
 
-**Versión 2.10.0** (Android; la PWA sigue en 2.9.0). La app está completa según el alcance acordado:
+**Versión 2.11.0** (Android y PWA). La app está completa según el alcance acordado:
 
-- Proyectos con subproyectos hasta tres niveles, estados, prioridad opcional, ícono propio o emoji y un **objetivo** de texto libre para recordar para qué existe.
+- Proyectos con subproyectos hasta tres niveles, estados, prioridad opcional, ícono propio o emoji, un **objetivo** de texto libre para recordar para qué existe y una **portada** opcional: la imagen se achica sola, viaja en el respaldo JSON y se ve en la fila, la tarjeta y el detalle.
 - Listado de proyectos y listas en registros compactos que se despliegan en el lugar, con “Expandir Todo” / “Colapsar Todo”.
 - Tareas con fecha opcional, descripción, prioridad, ubicación (solo se ven y editan al abrir la tarea) y **dependencia de otra tarea**: puede ser de cualquier proyecto o lista, no se permiten círculos y la tarea queda bloqueada hasta que la previa esté hecha. La ubicación sugiere lugares y muestra una tarjeta con enlace para abrir el punto en el mapa; no pide mosaicos, así no depende de la política de uso de OpenStreetMap y no queda un recuadro roto. Dentro de cada proyecto y en Pendientes las más importantes van arriba.
 - **Búsqueda global en Android**: una pestaña con lupa que encuentra proyectos, listas, tareas e ítems ignorando mayúsculas y acentos, muestra el camino completo y abre el detalle ya enfocado. La barra sube animada desde el centro al enfocar, y un índice armado una sola vez por versión de los datos hace que cada tecla responda al instante.
@@ -21,7 +21,7 @@ Es una app Android propia. Los datos quedan en el celular, sin cuenta ni servido
 - Proyectos ordenados solos por prioridad (Alta, Media, Baja, sin prioridad) y filtro por estado y prioridad que queda guardado.
 - Los subproyectos se pueden pasar a otro padre, siempre dentro de su mismo proyecto principal.
 - Listas simples, vinculadas o no a un proyecto; las tareas hechas se ocultan con un interruptor y la vista previa muestra primero las pendientes.
-- **PWA de escritorio 2.9.0**: todos los formularios (tarea, proyecto/subproyecto, lista e ítem) anchos a dos columnas con prioridad en tarjetas seleccionables, todos los campos con su ícono, ubicación con pin dentro del campo y vista previa con enlace al mapa, búsqueda móvil con la lupa del nav, atajo `F2` para editar lo abierto, papelera con restauración, atajos configurables (incluido `Ctrl`/`⌘` + `Enter` para guardar), dependencias entre tareas de cualquier proyecto con buscador, objetivo de proyecto multilínea y editable en el lugar, selección múltiple por mantener presionado con barra de acciones, estado con desplegable flotante, arrastre entre proyectos, autocompletado de emoji y migas de pan.
+- **PWA de escritorio 2.11.0**: portada de proyecto con vista previa y recorte automático, todos los formularios (tarea, proyecto/subproyecto, lista e ítem) anchos a dos columnas con prioridad en tarjetas seleccionables, todos los campos con su ícono, ubicación con pin dentro del campo y vista previa con enlace al mapa, búsqueda móvil con la lupa del nav, atajo `F2` para editar lo abierto, papelera con restauración, atajos configurables (incluido `Ctrl`/`⌘` + `Enter` para guardar), dependencias entre tareas de cualquier proyecto con buscador, objetivo de proyecto multilínea y editable en el lugar, selección múltiple por mantener presionado con barra de acciones, estado con desplegable flotante, arrastre entre proyectos, autocompletado de emoji y migas de pan.
 - Las tareas de lista tachadas conservan su lugar: solo las pendientes se reordenan arrastrando, con scroll automático cerca de los bordes y un acomodo animado entre filas. Un ítem arrastrado sobre una sublista se mete ahí y se puede devolver a la lista madre soltándolo sobre otro ítem; en la PWA, además, con opción de deshacer.
 - Progreso calculado sobre el árbol de proyectos, sin contar listas.
 - Export e import JSON con nombres de campo en español, validado y atómico.
@@ -171,7 +171,7 @@ Regla: **un cambio terminado se versiona, se prueba, se commitea, se pushea y se
 | --- | --- | --- |
 | Android | `app/build.gradle.kts` | `versionCode` +1 y `versionName` nuevo |
 | PWA, cambio de producto | `pwa/js/app.js` y `pwa/package.json` | Misma `APP_VERSION` / `version` que Android |
-| Shell de la PWA | `pwa/sw.js` | Subir `CACHE_VERSION` (por ejemplo `2.9.0-r1`) |
+| Shell de la PWA | `pwa/sw.js` | Subir `CACHE_VERSION` (por ejemplo `2.11.0-r1`) |
 | Solo documentación | — | No se toca la versión |
 
 Reglas prácticas:

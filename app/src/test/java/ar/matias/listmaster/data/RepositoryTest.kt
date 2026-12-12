@@ -343,6 +343,30 @@ class RepositoryTest {
     }
 
     @Test
+    fun `la portada del proyecto se guarda, se cambia y se quita`() = runBlocking {
+        val cover = "data:image/jpeg;base64,AAAA"
+        val id = repository.createProject("Proyecto", cover = cover)
+        assertEquals(cover, repository.snapshot().projects.single().cover)
+
+        tick()
+        repository.updateProject(
+            id,
+            "Proyecto",
+            ProjectStatus.ACTIVE,
+            null,
+            cover = "data:image/png;base64,BBBB",
+        )
+        assertEquals(
+            "data:image/png;base64,BBBB",
+            repository.snapshot().projects.single().cover,
+        )
+
+        tick()
+        repository.updateProject(id, "Proyecto", ProjectStatus.ACTIVE, null)
+        assertNull(repository.snapshot().projects.single().cover)
+    }
+
+    @Test
     fun `una tarea bloqueada no se puede completar hasta la dependencia`() = runBlocking {
         val project = repository.createProject("Proyecto")
         tick()

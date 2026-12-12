@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 class MigrationTest {
 
     @Test
-    fun `migrar de la version 2 a la 10 conserva proyectos, tareas y listas`() = runBlocking {
+    fun `migrar de la version 2 a la 11 conserva proyectos, tareas y listas`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "migration-test.db"
         context.deleteDatabase(name)
@@ -51,6 +51,7 @@ class MigrationTest {
                 ListMasterDatabase.MIGRATION_7_8,
                 ListMasterDatabase.MIGRATION_8_9,
                 ListMasterDatabase.MIGRATION_9_10,
+                ListMasterDatabase.MIGRATION_10_11,
             )
             .allowMainThreadQueries()
             .build()
@@ -63,11 +64,13 @@ class MigrationTest {
             assertTrue(data.tasks.all { it.location.isEmpty() })
             assertTrue(data.tasks.all { it.dependsOn == null })
             assertTrue(data.projects.all { it.description.isEmpty() })
+            assertTrue(data.projects.all { it.cover == null })
             assertEquals("MCU", data.lists.single().title)
             assertEquals("Iron Man", data.lists.single().items.single().title)
             assertEquals(null, data.lists.single().parentId)
             assertTrue(data.trash.isEmpty())
-            // Versión 10: el ítem recibe una fecha de modificación y existe la foto de sincronización.
+            // Versión 11: el ítem recibe fecha de modificación, existe la foto de
+            // sincronización y los proyectos ya aceptan portada.
             val sql = db.openHelper.readableDatabase
             sql.query("SELECT updated_at FROM list_items WHERE id = 'i1'").use {
                 assertTrue(it.moveToFirst())
@@ -84,13 +87,13 @@ class MigrationTest {
     }
 
     @Test
-    fun `una base nueva arranca en la version 10`() {
+    fun `una base nueva arranca en la version 11`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, ListMasterDatabase::class.java)
             .allowMainThreadQueries()
             .build()
         try {
-            assertEquals(10, db.openHelper.readableDatabase.version)
+            assertEquals(11, db.openHelper.readableDatabase.version)
         } finally {
             db.close()
         }

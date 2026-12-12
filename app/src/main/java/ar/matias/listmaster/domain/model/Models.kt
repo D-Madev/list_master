@@ -11,6 +11,8 @@ const val MAX_SUBLIST_DEPTH = 3
 const val MAX_ICON_LENGTH = 32
 const val MAX_DESCRIPTION_LENGTH = 2000
 const val MAX_LOCATION_LENGTH = 200
+/** Tamaño máximo de la portada ya codificada como data URI (base64). */
+const val MAX_COVER_LENGTH = 1_500_000
 
 enum class ProjectStatus(val storedValue: String) {
     ACTIVE("Activo"),
@@ -61,6 +63,8 @@ data class Project(
     val icon: String? = null,
     /** Para qué existe el proyecto: su objetivo, en texto libre. Opcional. */
     val description: String = "",
+    /** Imagen de portada como data URI (`data:image/jpeg;base64,…`). Null = sin portada. */
+    val cover: String? = null,
 )
 
 data class Task(

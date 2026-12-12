@@ -333,6 +333,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         priority: Priority?,
         icon: String?,
         description: String = "",
+        cover: String? = null,
     ) {
         action {
             repository.createProject(
@@ -342,6 +343,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 priority = priority,
                 icon = icon,
                 description = description,
+                cover = cover,
             )
             navigation.pop()
         }
@@ -355,11 +357,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         icon: String?,
         newParentId: String? = null,
         description: String = "",
+        cover: String? = null,
     ) {
         action {
             val currentParentId = data.value.projects.firstOrNull { it.id == id }?.parentId
             if (currentParentId != newParentId) repository.moveProject(id, newParentId)
-            repository.updateProject(id, title, status, priority, icon, description)
+            repository.updateProject(id, title, status, priority, icon, description, cover)
             navigation.pop()
         }
     }

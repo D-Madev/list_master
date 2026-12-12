@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TrashEntryEntity::class,
         SyncFotoEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 abstract class ListMasterDatabase : RoomDatabase() {
@@ -155,6 +155,13 @@ abstract class ListMasterDatabase : RoomDatabase() {
             }
         }
 
+        /** Los proyectos ahora pueden tener una imagen de portada. Solo agrega una columna. */
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE projects ADD COLUMN cover TEXT")
+            }
+        }
+
         fun create(context: Context): ListMasterDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
@@ -171,6 +178,7 @@ abstract class ListMasterDatabase : RoomDatabase() {
                     MIGRATION_7_8,
                     MIGRATION_8_9,
                     MIGRATION_9_10,
+                    MIGRATION_10_11,
                 )
                 .build()
     }

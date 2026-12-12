@@ -28,6 +28,7 @@ data class ProjectEntity(
     @ColumnInfo(name = "updated_at") val updatedAt: String,
     val icon: String? = null,
     val description: String? = null,
+    val cover: String? = null,
 )
 
 @Entity(

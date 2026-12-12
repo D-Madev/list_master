@@ -63,6 +63,7 @@ import ar.matias.listmaster.ui.components.ProjectIconTile
 import ar.matias.listmaster.ui.components.NoticeCard
 import ar.matias.listmaster.ui.components.NoticeTone
 import ar.matias.listmaster.ui.components.ProgressPill
+import ar.matias.listmaster.ui.components.ProjectCoverImage
 import ar.matias.listmaster.ui.components.StatusChip
 import ar.matias.listmaster.ui.components.NoPriorityChip
 import ar.matias.listmaster.ui.components.PriorityChip
@@ -250,6 +251,22 @@ fun ProjectDetailScreen(
                             modifier = Modifier.padding(start = 56.dp, bottom = 4.dp),
                         )
                     }
+                }
+            }
+
+            if (project.cover != null) {
+                item(key = "cover") {
+                    ProjectCoverImage(
+                        cover = project.cover,
+                        contentDescription = stringResource(
+                            R.string.cd_project_cover,
+                            project.title,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(180.dp),
+                        shape = RoundedCornerShape(18.dp),
+                    )
                 }
             }
 

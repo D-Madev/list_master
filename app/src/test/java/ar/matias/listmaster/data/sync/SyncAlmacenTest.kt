@@ -126,7 +126,9 @@ class SyncAlmacenTest {
 
     @Test
     fun `lo que se lee se puede volver a aplicar y queda igual`() = runBlocking {
-        db.projectDao().upsert(ProjectEntity("p", "Uno", "Activo", null, "Alta", t, t, "🔥", "objetivo"))
+        db.projectDao().upsert(
+            ProjectEntity("p", "Uno", "Activo", null, "Alta", t, t, "🔥", "objetivo", "data:image/png;base64,AAAA"),
+        )
         db.taskDao().upsert(TaskEntity("t", "Tarea", true, "p", "2026-12-24", t, t, "d", "Media", "Casa", null))
         val antes = locales()
         almacen.aplicar(antes.values.toList())

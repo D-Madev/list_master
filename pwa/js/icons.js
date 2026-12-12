@@ -4,6 +4,8 @@
 const PATHS = {
   folder:
     '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
+  image:
+    '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.4"/><path d="m4 17 4.5-4.5 3 3 3-2.5L20 17"/>',
   layers:
     '<path d="m12 3 8.5 4.5L12 12 3.5 7.5 12 3z"/><path d="m3.5 12 8.5 4.5 8.5-4.5"/><path d="m3.5 16.5 8.5 4.5 8.5-4.5"/>',
   list: '<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
@@ -82,6 +84,14 @@ export function projectIconMarkup(project) {
   if (value && PATHS[value]) return icon(value, 'icon project-icon-svg');
   if (value) return `<span class="emoji-icon" aria-hidden="true">${escapeHtml(value)}</span>`;
   return icon(project.parentId ? 'layers' : 'folder', 'icon project-icon-svg');
+}
+
+/** En las filas compactas la portada reemplaza al ícono para que se vea de entrada. */
+export function projectThumbMarkup(project) {
+  if (project.cover) {
+    return `<img class="project-cover-thumb" src="${escapeHtml(project.cover)}" alt="" aria-hidden="true">`;
+  }
+  return projectIconMarkup(project);
 }
 
 export function escapeHtml(value) {

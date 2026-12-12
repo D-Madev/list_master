@@ -39,6 +39,7 @@ class BackupCodecTest {
                 updatedAt = base.plusSeconds(60),
                 icon = "star",
                 description = "Rediseñar el sitio de la marca",
+                cover = "data:image/jpeg;base64,AAAA",
             ),
             Project(
                 id = childId,
@@ -170,6 +171,7 @@ class BackupCodecTest {
         assertTrue(text.contains("\"aplicacion\": \"list_master\""))
         assertTrue(text.contains("\"proyectos\""))
         assertTrue(text.contains("\"proyecto_padre\""))
+        assertTrue(text.contains("\"portada\""))
         assertTrue(text.contains("\"prioridad\": \"Alta\""))
         assertTrue(text.contains("\"descripcion\": \"Rediseñar el sitio de la marca\""))
         assertTrue(text.contains("\"ubicacion\": \"Estudio\""))
@@ -188,6 +190,27 @@ class BackupCodecTest {
         assertEquals(Priority.HIGH, data.projects.single().priority)
         assertEquals(LocalDate.parse("2026-11-05"), data.tasks.single().dueDate)
         assertEquals(1, data.lists.single().items.size)
+    }
+
+    @Test
+    fun `la portada viaja en el respaldo y se valida`() {
+        val withCover = validJson().replace(
+            "\"prioridad\":\"Alta\",",
+            "\"prioridad\":\"Alta\",\"portada\":\"data:image/png;base64,AAAA\",",
+        )
+        assertEquals("data:image/png;base64,AAAA", decode(withCover).projects.single().cover)
+
+        val notAnImage = validJson().replace(
+            "\"prioridad\":\"Alta\",",
+            "\"prioridad\":\"Alta\",\"portada\":\"https://ejemplo.com/foto.jpg\",",
+        )
+        expectFailure(notAnImage, "portada inválida")
+
+        val tooLarge = validJson().replace(
+            "\"prioridad\":\"Alta\",",
+            "\"prioridad\":\"Alta\",\"portada\":\"data:image/png;base64,${"A".repeat(1_500_001)}\",",
+        )
+        expectFailure(tooLarge, "portada demasiado grande")
     }
 
     @Test

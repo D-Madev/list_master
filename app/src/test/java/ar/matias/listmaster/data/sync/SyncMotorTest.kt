@@ -88,7 +88,7 @@ class SyncMotorTest {
     private fun filaServidor(id: String, titulo: String, t: String = t0, borrada: Boolean = false) =
         FilaSync("proyectos", id, t, borrada, linkedMapOf(
             "title" to titulo, "status" to "Activo", "parent_id" to null, "priority" to null,
-            "created_at" to t0, "icon" to null, "description" to null))
+            "created_at" to t0, "icon" to null, "description" to null, "cover" to null))
 
     @Test
     fun `primera conexion sube lo local y baja lo del servidor`() {
