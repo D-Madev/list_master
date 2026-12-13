@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import ar.matias.listmaster.R
 import ar.matias.listmaster.data.Conexion
+import ar.matias.listmaster.data.sync.DIRECCION_LOCAL
 import ar.matias.listmaster.ui.components.PrimaryButton
 import ar.matias.listmaster.ui.components.SecondaryButton
 import ar.matias.listmaster.ui.components.SurfaceBlock
@@ -109,6 +110,10 @@ fun ConexionBlock(
             SecondaryButton(
                 text = stringResource(if (buscandoPc) R.string.connection_searching else R.string.connection_search),
                 onClick = { if (!buscandoPc) onBuscarPc() },
+            )
+            SecondaryButton(
+                text = stringResource(R.string.connection_local),
+                onClick = { url = DIRECCION_LOCAL; onGuardar(url, token) },
             )
             SecondaryButton(
                 text = stringResource(R.string.connection_save),

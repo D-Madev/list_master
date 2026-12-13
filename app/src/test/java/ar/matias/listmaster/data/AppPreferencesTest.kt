@@ -36,6 +36,8 @@ class AppPreferencesTest {
     fun `la url se normaliza`() {
         assertEquals("http://192.168.1.20:8420", AppPreferences.normalizarUrl("192.168.1.20"))
         assertEquals("http://pc:9000", AppPreferences.normalizarUrl("http://pc:9000/"))
+        // «El Segundo Cerebro de este celular» no es una dirección de red: queda como está.
+        assertEquals("app://segundocerebro", AppPreferences.normalizarUrl(" app://segundocerebro/ "))
         assertEquals("https://pc.ejemplo.ar", AppPreferences.normalizarUrl(" https://pc.ejemplo.ar/ "))
         assertEquals("", AppPreferences.normalizarUrl("  "))
     }

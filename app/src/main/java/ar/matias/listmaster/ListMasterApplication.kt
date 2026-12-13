@@ -6,7 +6,9 @@ import ar.matias.listmaster.data.ListMasterRepository
 import ar.matias.listmaster.data.local.ListMasterDatabase
 import ar.matias.listmaster.data.remote.WebSession
 import ar.matias.listmaster.data.sync.SyncAlmacen
+import ar.matias.listmaster.data.sync.DIRECCION_LOCAL
 import ar.matias.listmaster.data.sync.SyncApiHttp
+import ar.matias.listmaster.data.sync.SyncApiLocal
 import ar.matias.listmaster.data.sync.SyncCoordinador
 import ar.matias.listmaster.data.sync.SyncMotor
 import java.time.Instant
@@ -51,7 +53,7 @@ class ListMasterApplication : Application() {
                 val c = preferences.conexion.value
                 SyncMotor(
                     almacen = syncAlmacen,
-                    api = SyncApiHttp(c.url, c.token),
+                    api = if (c.url == DIRECCION_LOCAL) SyncApiLocal(this@ListMasterApplication, c.token) else SyncApiHttp(c.url, c.token),
                     ahora = ahora,
                     revGuardado = { preferences.conexion.value.rev },
                     guardarRev = { rev ->

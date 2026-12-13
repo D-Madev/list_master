@@ -17,6 +17,11 @@
     <!-- usesCleartextTraffic: sólo se usa si el usuario conecta la app con Segundo Cerebro en su
          propia PC, por la red local (http://192.168.x.x:8420). Sin esa conexión no hay ningún
          pedido de red nuevo. -->
+    <!-- Para sincronizar con la app Segundo Cerebro de este mismo celular. -->
+    <queries>
+        <provider android:authorities="ar.matias.segundocerebro.sueno" />
+    </queries>
+
     <application
         android:name=".ListMasterApplication"
         android:allowBackup="false"
