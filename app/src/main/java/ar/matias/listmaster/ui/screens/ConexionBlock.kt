@@ -121,6 +121,13 @@ fun ConexionBlock(
             )
         }
 
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.connection_local_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
         AnimatedVisibility(
             visible = pcEncontradas.isNotEmpty(),
             enter = fadeIn() + expandVertically(),

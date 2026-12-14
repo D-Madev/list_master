@@ -237,11 +237,11 @@
     <string name="connection_switch">Conectar con Segundo Cerebro</string>
     <string name="connection_address">Dirección de la PC</string>
     <string name="connection_address_hint">192.168.1.20</string>
-    <string name="connection_token">Clave (si la configuraste)</string>
+    <string name="connection_token">Clave</string>
     <string name="connection_search">Buscar en la red</string>
     <string name="connection_searching">Buscando…</string>
     <string name="connection_local">Usar el Segundo Cerebro de este celular</string>
-    <string name="connection_local_hint">Sin red: usa la clave del celular que muestra Segundo Cerebro en Conexión.</string>
+    <string name="connection_local_hint">¿Segundo Cerebro está en este celular? Ahí, en Conexión, tocá «Copiar clave», pegala arriba y tocá «Usar el Segundo Cerebro de este celular». No hace falta red.</string>
     <string name="connection_save">Guardar</string>
     <string name="connection_sync_now">Sincronizar ahora</string>
     <string name="connection_syncing">Sincronizando…</string>
