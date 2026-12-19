@@ -6,6 +6,7 @@ import ar.matias.listmaster.domain.model.Project
 import ar.matias.listmaster.domain.model.ProjectStatus
 import ar.matias.listmaster.domain.model.Task
 import ar.matias.listmaster.domain.model.TaskList
+import ar.matias.listmaster.domain.model.TaskState
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
@@ -135,6 +136,9 @@ internal object TrashCodec {
         addProperty("priority", task.priority?.storedValue)
         addProperty("location", task.location)
         addProperty("dependsOn", task.dependsOn)
+        addProperty("state", task.state.storedValue)
+        addProperty("dependsOnProject", task.dependsOnProject)
+        addProperty("dependsOnList", task.dependsOnList)
     }
 
     private fun listJson(list: TaskList): JsonObject = JsonObject().apply {
@@ -191,6 +195,9 @@ internal object TrashCodec {
         },
         location = obj.optionalString("location").orEmpty(),
         dependsOn = obj.optionalString("dependsOn"),
+        state = TaskState.fromStored(obj.optionalString("state")) ?: TaskState.PENDING,
+        dependsOnProject = obj.optionalString("dependsOnProject"),
+        dependsOnList = obj.optionalString("dependsOnList"),
     )
 
     private fun listFromJson(obj: JsonObject): TaskList = TaskList(

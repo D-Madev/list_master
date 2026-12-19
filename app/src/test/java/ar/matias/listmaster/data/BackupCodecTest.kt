@@ -7,11 +7,13 @@ import ar.matias.listmaster.domain.model.Project
 import ar.matias.listmaster.domain.model.ProjectStatus
 import ar.matias.listmaster.domain.model.Task
 import ar.matias.listmaster.domain.model.TaskList
+import ar.matias.listmaster.domain.model.TaskState
 import ar.matias.listmaster.domain.model.TrashEntry
 import ar.matias.listmaster.domain.model.TrashKind
 import java.time.Instant
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -509,6 +511,71 @@ class BackupCodecTest {
         )
         val decoded = decode(BackupCodec.encode(withDependency, base))
         assertEquals(taskId, decoded.tasks.single { it.id == otherTaskId }.dependsOn)
+    }
+
+    @Test
+    fun `conserva estado, proyecto y lista de los que depende una tarea`() {
+        val data = sampleData()
+        val withDependencies = data.copy(
+            tasks = data.tasks + Task(
+                id = otherTaskId,
+                title = "Esperar permiso",
+                done = false,
+                projectId = projectId,
+                dueDate = null,
+                createdAt = base.plusSeconds(80),
+                updatedAt = base.plusSeconds(90),
+                dependsOn = taskId,
+                state = TaskState.PAUSED,
+                dependsOnProject = projectId,
+                dependsOnList = listId,
+            ),
+        )
+        val text = BackupCodec.encode(withDependencies, base)
+        assertTrue(text.contains("\"estado\": \"en_pausa\""))
+        assertTrue(text.contains("\"depende_de_proyecto\": \"$projectId\""))
+        assertTrue(text.contains("\"depende_de_lista\": \"$listId\""))
+
+        val decoded = decode(text)
+        val task = decoded.tasks.single { it.id == otherTaskId }
+        assertEquals(TaskState.PAUSED, task.state)
+        assertEquals(projectId, task.dependsOnProject)
+        assertEquals(listId, task.dependsOnList)
+    }
+
+    @Test
+    fun `un respaldo viejo sin estado queda pendiente`() {
+        val decoded = decode(validJson(lists = ""))
+        assertEquals(TaskState.PENDING, decoded.tasks.single().state)
+        assertNull(decoded.tasks.single().dependsOnProject)
+        assertNull(decoded.tasks.single().dependsOnList)
+    }
+
+    @Test
+    fun `rechaza un estado de tarea invalido`() {
+        val tasks = """
+            {"id":"$taskId","titulo":"A","hecha":false,"proyecto_id":"$projectId",
+             "estado":"volando",
+             "creado":"2026-10-21T09:00:00Z","actualizado":"2026-10-21T09:00:00Z"}
+        """.trimIndent()
+        expectFailure(validJson(tasks = tasks, lists = ""), "estado inválido")
+    }
+
+    @Test
+    fun `rechaza dependencias de proyecto o lista inexistentes`() {
+        val missingProject = """
+            {"id":"$taskId","titulo":"A","hecha":false,"proyecto_id":"$projectId",
+             "depende_de_proyecto":"$childId",
+             "creado":"2026-10-21T09:00:00Z","actualizado":"2026-10-21T09:00:00Z"}
+        """.trimIndent()
+        expectFailure(validJson(tasks = missingProject, lists = ""), "proyecto que no existe")
+
+        val missingList = """
+            {"id":"$taskId","titulo":"A","hecha":false,"proyecto_id":"$projectId",
+             "depende_de_lista":"$listId",
+             "creado":"2026-10-21T09:00:00Z","actualizado":"2026-10-21T09:00:00Z"}
+        """.trimIndent()
+        expectFailure(validJson(tasks = missingList, lists = ""), "lista que no existe")
     }
 
     @Test

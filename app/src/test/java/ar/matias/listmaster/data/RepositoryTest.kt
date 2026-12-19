@@ -9,6 +9,7 @@ import ar.matias.listmaster.domain.model.AppData
 import ar.matias.listmaster.domain.model.Priority
 import ar.matias.listmaster.domain.model.Project
 import ar.matias.listmaster.domain.model.ProjectStatus
+import ar.matias.listmaster.domain.model.TaskState
 import ar.matias.listmaster.domain.model.TrashKind
 import java.time.Instant
 import java.time.LocalDate
@@ -404,6 +405,95 @@ class RepositoryTest {
         tick()
         repository.deleteTask(first)
         assertNull(repository.snapshot().tasks.single { it.id == second }.dependsOn)
+    }
+
+    @Test
+    fun `el estado y las dependencias de proyecto y lista se guardan`() = runBlocking {
+        val project = repository.createProject("Casa")
+        tick()
+        val dependency = repository.createProject("Pintura")
+        tick()
+        val list = repository.createList("Compras", projectId = project)
+        tick()
+        val item = repository.addListItem(list, "Leche")
+        tick()
+        val task = repository.createTask(
+            project,
+            "Pintar",
+            null,
+            state = TaskState.IN_PROGRESS,
+            dependsOnProject = dependency,
+            dependsOnList = list,
+        )
+
+        val saved = repository.snapshot().tasks.single { it.id == task }
+        assertEquals(TaskState.IN_PROGRESS, saved.state)
+        assertEquals(dependency, saved.dependsOnProject)
+        assertEquals(list, saved.dependsOnList)
+
+        // El proyecto sigue Activo: bloquea hasta Terminado.
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { repository.setTaskDone(task, true) }
+        }
+        tick()
+        repository.setProjectStatus(dependency, ProjectStatus.DONE)
+        // La lista todavía tiene un ítem pendiente: sigue bloqueando.
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { repository.setTaskDone(task, true) }
+        }
+        tick()
+        repository.setListItemDone(item, true)
+        repository.setTaskDone(task, true)
+        assertTrue(repository.snapshot().tasks.single { it.id == task }.done)
+
+        tick()
+        repository.updateTask(
+            task,
+            "Pintar",
+            null,
+            state = TaskState.PAUSED,
+            dependsOnProject = dependency,
+            dependsOnList = list,
+        )
+        val updated = repository.snapshot().tasks.single { it.id == task }
+        assertEquals(TaskState.PAUSED, updated.state)
+        assertEquals(list, updated.dependsOnList)
+    }
+
+    @Test
+    fun `una lista vacia bloquea y borrar proyecto o lista limpia dependencias`() = runBlocking {
+        val project = repository.createProject("Proyecto")
+        tick()
+        val blockedProject = repository.createProject("Requisito")
+        tick()
+        val emptyList = repository.createList("Vacía", projectId = null)
+        tick()
+        val byProject = repository.createTask(
+            project,
+            "Espera proyecto",
+            null,
+            dependsOnProject = blockedProject,
+        )
+        tick()
+        val byList = repository.createTask(
+            project,
+            "Espera lista",
+            null,
+            dependsOnList = emptyList,
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { repository.setTaskDone(byList, true) }
+        }
+
+        tick()
+        repository.deleteProject(blockedProject)
+        tick()
+        repository.deleteList(emptyList)
+        val data = repository.snapshot()
+        assertNull(data.tasks.single { it.id == byProject }.dependsOnProject)
+        assertNull(data.tasks.single { it.id == byList }.dependsOnList)
+        repository.setTaskDone(byProject, true)
+        repository.setTaskDone(byList, true)
     }
 
     @Test

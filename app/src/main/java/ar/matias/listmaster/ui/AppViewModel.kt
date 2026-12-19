@@ -19,6 +19,7 @@ import ar.matias.listmaster.domain.model.AppData
 import ar.matias.listmaster.domain.model.Priority
 import ar.matias.listmaster.domain.model.ProjectFilter
 import ar.matias.listmaster.domain.model.ProjectStatus
+import ar.matias.listmaster.domain.model.TaskState
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -55,6 +56,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val themeMode: StateFlow<ThemeMode> = preferences.themeMode
     val showDoneTasks: StateFlow<Boolean> = preferences.showDoneTasks
     val showDoneListItems: StateFlow<Boolean> = preferences.showDoneListItems
+    val showProjectCover: StateFlow<Boolean> = preferences.showProjectCover
     val projectFilter: StateFlow<ProjectFilter> = preferences.projectFilter
 
     val webSession: StateFlow<WebSession.Snapshot?> = container.webSession.snapshot
@@ -174,6 +176,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setShowDoneListItems(show: Boolean) {
         preferences.setShowDoneListItems(show)
+    }
+
+    fun setShowProjectCover(show: Boolean) {
+        preferences.setShowProjectCover(show)
     }
 
     fun setProjectFilter(filter: ProjectFilter) {
@@ -392,6 +398,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         priority: Priority? = null,
         location: String = "",
         dependsOn: String? = null,
+        state: TaskState = TaskState.PENDING,
+        dependsOnProject: String? = null,
+        dependsOnList: String? = null,
         onSaved: () -> Unit = {},
     ) {
         action {
@@ -403,6 +412,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 priority,
                 location,
                 dependsOn,
+                state,
+                dependsOnProject,
+                dependsOnList,
             )
             onSaved()
         }
@@ -417,6 +429,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         newProjectId: String? = null,
         location: String = "",
         dependsOn: String? = null,
+        state: TaskState = TaskState.PENDING,
+        dependsOnProject: String? = null,
+        dependsOnList: String? = null,
         onSaved: () -> Unit = {},
     ) {
         action {
@@ -429,6 +444,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 newProjectId,
                 location,
                 dependsOn,
+                state,
+                dependsOnProject,
+                dependsOnList,
             )
             onSaved()
         }

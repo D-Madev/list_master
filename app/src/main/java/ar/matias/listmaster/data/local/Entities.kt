@@ -55,6 +55,9 @@ data class TaskEntity(
     val priority: String? = null,
     val location: String? = null,
     @ColumnInfo(name = "depends_on") val dependsOn: String? = null,
+    @ColumnInfo(name = "state", defaultValue = "'pendiente'") val state: String = "pendiente",
+    @ColumnInfo(name = "depends_on_project") val dependsOnProject: String? = null,
+    @ColumnInfo(name = "depends_on_list") val dependsOnList: String? = null,
 )
 
 @Entity(

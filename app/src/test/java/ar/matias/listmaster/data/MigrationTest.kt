@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 class MigrationTest {
 
     @Test
-    fun `migrar de la version 2 a la 11 conserva proyectos, tareas y listas`() = runBlocking {
+    fun `migrar de la version 2 a la 12 conserva proyectos, tareas y listas`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "migration-test.db"
         context.deleteDatabase(name)
@@ -52,6 +52,7 @@ class MigrationTest {
                 ListMasterDatabase.MIGRATION_8_9,
                 ListMasterDatabase.MIGRATION_9_10,
                 ListMasterDatabase.MIGRATION_10_11,
+                ListMasterDatabase.MIGRATION_11_12,
             )
             .allowMainThreadQueries()
             .build()
@@ -63,6 +64,8 @@ class MigrationTest {
             assertTrue(data.tasks.all { it.description.isEmpty() && it.priority == null })
             assertTrue(data.tasks.all { it.location.isEmpty() })
             assertTrue(data.tasks.all { it.dependsOn == null })
+            assertTrue(data.tasks.all { it.state == ar.matias.listmaster.domain.model.TaskState.PENDING })
+            assertTrue(data.tasks.all { it.dependsOnProject == null && it.dependsOnList == null })
             assertTrue(data.projects.all { it.description.isEmpty() })
             assertTrue(data.projects.all { it.cover == null })
             assertEquals("MCU", data.lists.single().title)
@@ -87,13 +90,13 @@ class MigrationTest {
     }
 
     @Test
-    fun `una base nueva arranca en la version 11`() {
+    fun `una base nueva arranca en la version 12`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, ListMasterDatabase::class.java)
             .allowMainThreadQueries()
             .build()
         try {
-            assertEquals(11, db.openHelper.readableDatabase.version)
+            assertEquals(12, db.openHelper.readableDatabase.version)
         } finally {
             db.close()
         }

@@ -177,10 +177,11 @@ fun SearchScreen(
                 },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(
-                    // Enter confirma la búsqueda: baja el teclado y deja la
-                    // lista de resultados a la vista, sin abrir el primero a
-                    // ciegas.
-                    onSearch = { focusManager.clearFocus() },
+                    // Enter confirma la búsqueda y abre el primer resultado.
+                    onSearch = {
+                        focusManager.clearFocus()
+                        results.firstOrNull()?.let(onOpenResult)
+                    },
                 ),
             )
 

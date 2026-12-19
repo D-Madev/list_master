@@ -12,6 +12,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -116,6 +117,32 @@ class SyncAlmacenTest {
         assertEquals(mapOf(a to Foto("h3", t)), almacen.fotos())
         almacen.borrarFotos()
         assertEquals(emptyMap<Clave, Foto>(), almacen.fotos())
+    }
+
+    @Test
+    fun `estado y dependencias de la tarea viajan en la sincronizacion`() = runBlocking {
+        val fila = FilaSync("tareas", "t", t, false, linkedMapOf(
+            "title" to "Tarea", "done" to false, "project_id" to "p", "due_date" to null,
+            "created_at" to t, "description" to null, "priority" to null, "location" to null,
+            "depends_on" to null, "state" to "en_curso",
+            "depends_on_project" to "p", "depends_on_list" to "l",
+        ))
+        almacen.aplicar(listOf(proyecto("p"), lista("l"), fila))
+        val guardada = db.taskDao().getById("t")!!
+        assertEquals("en_curso", guardada.state)
+        assertEquals("p", guardada.dependsOnProject)
+        assertEquals("l", guardada.dependsOnList)
+
+        val leida = locales()["tareas" to "t"]!!.datos
+        assertEquals("en_curso", leida["state"])
+        assertEquals("p", leida["depends_on_project"])
+        assertEquals("l", leida["depends_on_list"])
+
+        // Una fila vieja sin las columnas nuevas no rompe: queda pendiente.
+        almacen.aplicar(listOf(tarea("t2", "p")))
+        val vieja = db.taskDao().getById("t2")!!
+        assertEquals("pendiente", vieja.state)
+        assertTrue(vieja.dependsOnProject == null && vieja.dependsOnList == null)
     }
 
     @Test

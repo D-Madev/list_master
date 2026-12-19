@@ -11,6 +11,7 @@ import {
   MAX_TITLE_LENGTH,
   PRIORITIES,
   PROJECT_STATUSES,
+  TASK_STATES,
   listDepth,
   normalizeCover,
   projectDepth,
@@ -57,7 +58,10 @@ export function encodeBackup(data, exportedAt = new Date().toISOString()) {
         if (task.description) item.descripcion = task.description;
         if (task.priority) item.prioridad = task.priority;
         if (task.location) item.ubicacion = task.location;
+        if (task.state && task.state !== 'pendiente') item.estado = task.state;
         if (task.dependsOn) item.depende_de = task.dependsOn;
+        if (task.dependsOnProject) item.depende_de_proyecto = task.dependsOnProject;
+        if (task.dependsOnList) item.depende_de_lista = task.dependsOnList;
         item.creado = task.createdAt;
         item.actualizado = task.updatedAt;
         return item;
@@ -140,12 +144,16 @@ export function decodeBackup(rawText) {
   );
   const taskIds = new Set(tasks.map((task) => task.id));
   tasks.forEach((task) => {
-    if (!task.dependsOn) return;
-    if (!taskIds.has(task.dependsOn)) {
-      throw new BackupError(`La tarea ${quote(task.title)} depende de una tarea que no existe.`);
+    if (task.dependsOn) {
+      if (!taskIds.has(task.dependsOn)) {
+        throw new BackupError(`La tarea ${quote(task.title)} depende de una tarea que no existe.`);
+      }
+      if (wouldCreateTaskCycle(task.id, task.dependsOn, tasks)) {
+        throw new BackupError(`La tarea ${quote(task.title)} tiene una dependencia circular.`);
+      }
     }
-    if (wouldCreateTaskCycle(task.id, task.dependsOn, tasks)) {
-      throw new BackupError(`La tarea ${quote(task.title)} tiene una dependencia circular.`);
+    if (task.dependsOnProject && !projectIds.has(task.dependsOnProject)) {
+      throw new BackupError(`La tarea ${quote(task.title)} depende de un proyecto que no existe.`);
     }
   });
 
@@ -161,6 +169,11 @@ export function decodeBackup(rawText) {
     if (depth < 0) throw new BackupError('Las listas tienen un ciclo o una relación inválida.');
     if (depth > MAX_SUBLIST_DEPTH) {
       throw new BackupError('Hay listas anidadas más de tres niveles.');
+    }
+  });
+  tasks.forEach((task) => {
+    if (task.dependsOnList && !listIds.has(task.dependsOnList)) {
+      throw new BackupError(`La tarea ${quote(task.title)} depende de una lista que no existe.`);
     }
   });
 
@@ -266,6 +279,15 @@ function parseTask(element, index, ids, projectIds) {
   }
   const dependsOn = optionalString(object, 'depende_de');
   if (dependsOn !== null) validateUuid(dependsOn, `La tarea ${quote(title)}`);
+  const dependsOnProject = optionalString(object, 'depende_de_proyecto');
+  if (dependsOnProject !== null) validateUuid(dependsOnProject, `La tarea ${quote(title)}`);
+  const dependsOnList = optionalString(object, 'depende_de_lista');
+  if (dependsOnList !== null) validateUuid(dependsOnList, `La tarea ${quote(title)}`);
+  const rawState = optionalString(object, 'estado');
+  const state = rawState === null ? 'pendiente' : rawState;
+  if (!TASK_STATES.some((item) => item.value === state)) {
+    throw new BackupError(`La tarea ${quote(title)} tiene un estado inválido.`);
+  }
   const createdAt = requireInstant(object, 'creado', `La tarea ${quote(title)}`);
   const updatedAt = optionalInstant(object, 'actualizado', 'actualizado') ?? createdAt;
   return {
@@ -277,7 +299,10 @@ function parseTask(element, index, ids, projectIds) {
     description,
     priority,
     location,
+    state,
     dependsOn,
+    dependsOnProject,
+    dependsOnList,
     createdAt,
     updatedAt,
   };

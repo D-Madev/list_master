@@ -13,8 +13,8 @@ android {
         applicationId = "ar.matias.listmaster"
         minSdk = 28
         targetSdk = 34
-        versionCode = 36
-        versionName = "2.12.2"
+        versionCode = 37
+        versionName = "2.13.0"
     }
 
     // La app no va a Play Store: se instala desde el APK. La release se firma

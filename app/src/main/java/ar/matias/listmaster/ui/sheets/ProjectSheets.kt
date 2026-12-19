@@ -59,6 +59,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ar.matias.listmaster.R
+import ar.matias.listmaster.domain.ListTree
 import ar.matias.listmaster.domain.ProjectTree
 import ar.matias.listmaster.domain.TaskDependencies
 import ar.matias.listmaster.domain.model.MAX_DESCRIPTION_LENGTH
@@ -70,6 +71,8 @@ import ar.matias.listmaster.domain.model.Project
 import ar.matias.listmaster.domain.model.ProjectFilter
 import ar.matias.listmaster.domain.model.ProjectStatus
 import ar.matias.listmaster.domain.model.Task
+import ar.matias.listmaster.domain.model.TaskList
+import ar.matias.listmaster.domain.model.TaskState
 import ar.matias.listmaster.ui.chipColors
 import ar.matias.listmaster.ui.formatLong
 import ar.matias.listmaster.ui.iconRes
@@ -79,7 +82,9 @@ import ar.matias.listmaster.ui.components.PlaceSearch
 import ar.matias.listmaster.ui.components.PlaceSuggestion
 import ar.matias.listmaster.ui.components.PrimaryButton
 import ar.matias.listmaster.ui.components.ProjectIcon
+import ar.matias.listmaster.ui.components.RichText
 import ar.matias.listmaster.ui.components.SelectorRow
+import ar.matias.listmaster.ui.components.TaskStateGlyph
 import ar.matias.listmaster.ui.components.projectIconRes
 import ar.matias.listmaster.ui.theme.LocalExtendedColors
 import java.time.Instant
@@ -361,15 +366,19 @@ fun TaskFormSheet(
     tasks: List<Task>,
     initialProjectId: String,
     onDismiss: () -> Unit,
-    onSave: (String, LocalDate?, String, Priority?, String, String, String?) -> Unit,
+    onSave: (String, LocalDate?, String, Priority?, String, String, String?, TaskState, String?, String?) -> Unit,
     onDelete: (() -> Unit)? = null,
+    lists: List<TaskList> = emptyList(),
 ) {
     var priority by remember(task?.id) { mutableStateOf(task?.priority) }
+    var state by remember(task?.id) { mutableStateOf(task?.state ?: TaskState.PENDING) }
     var title by remember(task?.id) { mutableStateOf(task?.title.orEmpty()) }
     var description by remember(task?.id) { mutableStateOf(task?.description.orEmpty()) }
     var location by remember(task?.id) { mutableStateOf(task?.location.orEmpty()) }
     var dueDate by remember(task?.id) { mutableStateOf(task?.dueDate) }
     var dependsOn by remember(task?.id) { mutableStateOf(task?.dependsOn) }
+    var dependsOnProject by remember(task?.id) { mutableStateOf(task?.dependsOnProject) }
+    var dependsOnList by remember(task?.id) { mutableStateOf(task?.dependsOnList) }
     var selectedProjectId by remember(task?.id, initialProjectId) {
         mutableStateOf(task?.projectId ?: initialProjectId)
     }
@@ -387,6 +396,25 @@ fun TaskFormSheet(
     val extended = LocalExtendedColors.current
     val selectedProject = projects.firstOrNull { it.id == selectedProjectId }
     val selectedDependency = dependsOn?.let { id -> tasks.firstOrNull { it.id == id } }
+    val selectedProjectDependency = dependsOnProject?.let { id -> projects.firstOrNull { it.id == id } }
+    val selectedListDependency = dependsOnList?.let { id -> lists.firstOrNull { it.id == id } }
+    val hasDependency = selectedDependency != null ||
+        selectedProjectDependency != null ||
+        selectedListDependency != null
+    val dependencyLabel = when {
+        selectedDependency != null -> selectedDependency.title
+        selectedProjectDependency != null -> stringResource(
+            R.string.task_dependency_project_sub,
+            selectedProjectDependency.title,
+        )
+
+        selectedListDependency != null -> stringResource(
+            R.string.task_dependency_list_sub,
+            selectedListDependency.title,
+        )
+
+        else -> stringResource(R.string.task_dependency_none)
+    }
 
     // Al abrir una tarea que ya tiene ubicación, se busca una sola vez para
     // poder mostrar el mapa sin esperar a que el usuario escriba.
@@ -474,6 +502,28 @@ fun TaskFormSheet(
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (description.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(LocalExtendedColors.current.surfaceAlt)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.task_description_preview_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    RichText(
+                        text = description,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
             Spacer(Modifier.height(16.dp))
             Text(
                 text = stringResource(R.string.project_priority_label),
@@ -491,6 +541,26 @@ fun TaskFormSheet(
                         selected = priority == option,
                         tint = option?.chipColors()?.content ?: MaterialTheme.colorScheme.onSurfaceVariant,
                         onClick = { priority = option },
+                    )
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = stringResource(R.string.task_state_label),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TaskState.entries.forEach { option ->
+                    TaskStateToggle(
+                        state = option,
+                        label = stringResource(option.labelRes()),
+                        selected = state == option,
+                        onClick = { state = option },
                     )
                 }
             }
@@ -539,9 +609,8 @@ fun TaskFormSheet(
             SelectorRow(
                 iconRes = R.drawable.ic_layers,
                 label = stringResource(R.string.task_dependency_label),
-                value = selectedDependency?.title
-                    ?: stringResource(R.string.task_dependency_none),
-                valueColor = if (selectedDependency == null) {
+                value = dependencyLabel,
+                valueColor = if (!hasDependency) {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 } else {
                     MaterialTheme.colorScheme.onSurface
@@ -653,6 +722,9 @@ fun TaskFormSheet(
                             selectedProjectId,
                             location,
                             dependsOn,
+                            state,
+                            dependsOnProject,
+                            dependsOnList,
                         )
                     }
                 },
@@ -727,12 +799,17 @@ fun TaskFormSheet(
     if (showDependencyPicker) {
         TaskDependencyPickerSheet(
             taskId = task?.id,
-            current = dependsOn,
+            currentTask = dependsOn,
+            currentProject = dependsOnProject,
+            currentList = dependsOnList,
             tasks = tasks,
             projects = projects,
+            lists = lists,
             onDismiss = { showDependencyPicker = false },
-            onSelect = { selected ->
-                dependsOn = selected
+            onSelect = { taskId, projectId, listId ->
+                dependsOn = taskId
+                dependsOnProject = projectId
+                dependsOnList = listId
                 showDependencyPicker = false
             },
         )
@@ -740,19 +817,22 @@ fun TaskFormSheet(
 }
 
 /**
- * Busca la tarea de la que va a depender la tarea abierta. Se excluye ella
- * misma y las que armarían un círculo. La búsqueda mira el título y el camino
- * del proyecto.
+ * Busca de qué depende la tarea abierta: otra tarea (sin ciclos ni ella
+ * misma), un proyecto que debe estar Terminado o una lista con todos sus
+ * ítems hechos. La búsqueda mira títulos y el camino de los proyectos.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TaskDependencyPickerSheet(
     taskId: String?,
-    current: String?,
+    currentTask: String?,
+    currentProject: String?,
+    currentList: String?,
     tasks: List<Task>,
     projects: List<Project>,
+    lists: List<TaskList>,
     onDismiss: () -> Unit,
-    onSelect: (String?) -> Unit,
+    onSelect: (String?, String?, String?) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
     val projectById = remember(projects) { projects.associateBy { it.id } }
@@ -781,7 +861,7 @@ fun TaskDependencyPickerSheet(
     }
 
     val needle = query.trim()
-    val options = remember(taskId, current, tasks, projects, needle) {
+    val taskOptions = remember(taskId, currentTask, tasks, projects, needle) {
         tasks
             .asSequence()
             .filter { it.id != taskId }
@@ -800,6 +880,70 @@ fun TaskDependencyPickerSheet(
             )
             .toList()
     }
+    val projectOptions = remember(projects, needle) {
+        projects
+            .filter { project ->
+                needle.isEmpty() ||
+                    project.title.contains(needle, ignoreCase = true) ||
+                    pathOf(project.id).contains(needle, ignoreCase = true)
+            }
+            .sortedWith(
+                compareBy<Project>(
+                    { order[it.id] ?: Int.MAX_VALUE },
+                    { it.title.lowercase() },
+                ),
+            )
+    }
+    val listOptions = remember(lists, needle) {
+        lists
+            .filter { list -> needle.isEmpty() || list.title.contains(needle, ignoreCase = true) }
+            .sortedWith(compareBy<TaskList> { it.title.lowercase() })
+    }
+    val totalOptions = taskOptions.size + projectOptions.size + listOptions.size
+
+    @Composable
+    fun optionRow(
+        selected: Boolean,
+        onClick: () -> Unit,
+        icon: @Composable () -> Unit,
+        title: String,
+        subtitle: String,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            icon()
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Outlined.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -815,11 +959,18 @@ fun TaskDependencyPickerSheet(
                 text = stringResource(R.string.task_dependency_pick_title),
                 style = MaterialTheme.typography.titleLarge,
             )
+            Text(
+                text = stringResource(R.string.task_dependency_help),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
                 label = { Text(stringResource(R.string.task_dependency_search)) },
+                placeholder = { Text(stringResource(R.string.task_dependency_placeholder)) },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth(),
@@ -835,7 +986,7 @@ fun TaskDependencyPickerSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 52.dp)
-                        .clickable { onSelect(null) }
+                        .clickable { onSelect(null, null, null) }
                         .padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -852,7 +1003,7 @@ fun TaskDependencyPickerSheet(
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f),
                     )
-                    if (current == null) {
+                    if (currentTask == null && currentProject == null && currentList == null) {
                         Icon(
                             imageVector = Icons.Outlined.Check,
                             contentDescription = null,
@@ -860,7 +1011,7 @@ fun TaskDependencyPickerSheet(
                         )
                     }
                 }
-                if (options.isEmpty()) {
+                if (totalOptions == 0) {
                     Text(
                         text = stringResource(
                             if (needle.isEmpty()) {
@@ -874,47 +1025,96 @@ fun TaskDependencyPickerSheet(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
                     )
                 }
-                options.forEach { (candidate, path) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp)
-                            .clickable { onSelect(candidate.id) }
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            painter = painterResource(
-                                if (candidate.done) R.drawable.ic_status_done else R.drawable.ic_check_list,
-                            ),
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                if (taskOptions.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.task_dependency_tasks),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp),
+                    )
+                    taskOptions.forEach { (candidate, path) ->
+                        optionRow(
+                            selected = candidate.id == currentTask,
+                            onClick = { onSelect(candidate.id, null, null) },
+                            icon = {
+                                if (candidate.done) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_status_done),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                } else {
+                                    TaskStateGlyph(state = candidate.state, size = 20.dp)
+                                }
+                            },
+                            title = candidate.title,
+                            subtitle = path,
                         )
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = candidate.title,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = path,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        if (candidate.id == current) {
-                            Icon(
-                                imageVector = Icons.Outlined.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
+                    }
+                }
+                if (projectOptions.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.task_dependency_projects),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp),
+                    )
+                    projectOptions.forEach { candidate ->
+                        optionRow(
+                            selected = candidate.id == currentProject,
+                            onClick = { onSelect(null, candidate.id, null) },
+                            icon = {
+                                ProjectIcon(
+                                    icon = candidate.icon,
+                                    isSubproject = candidate.parentId != null,
+                                    contentDescription = null,
+                                    size = 20.dp,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            title = candidate.title,
+                            subtitle = if (candidate.status == ProjectStatus.DONE) {
+                                stringResource(R.string.task_dependency_project_done)
+                            } else {
+                                stringResource(
+                                    R.string.task_dependency_project_status,
+                                    stringResource(candidate.status.labelRes()),
+                                )
+                            },
+                        )
+                    }
+                }
+                if (listOptions.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.task_dependency_lists),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp),
+                    )
+                    listOptions.forEach { candidate ->
+                        val ids = ListTree.subtreeIds(candidate.id, lists)
+                        val subtree = lists.filter { it.id in ids }
+                        val total = subtree.sumOf { it.items.size }
+                        val done = subtree.sumOf { list -> list.items.count { it.done } }
+                        optionRow(
+                            selected = candidate.id == currentList,
+                            onClick = { onSelect(null, null, candidate.id) },
+                            icon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_list),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            title = candidate.title,
+                            subtitle = if (total == 0) {
+                                stringResource(R.string.task_dependency_list_empty)
+                            } else {
+                                stringResource(R.string.task_dependency_list_progress, done, total)
+                            },
+                        )
                     }
                 }
             }
@@ -1307,6 +1507,41 @@ private fun PriorityFilterToggle(
             modifier = Modifier.size(16.dp),
             tint = tint,
         )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) tint else scheme.onSurface,
+        )
+    }
+}
+
+/** Chip de estado de ejecución: la forma del glifo distingue cada estado. */
+@Composable
+private fun TaskStateToggle(
+    state: TaskState,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val tint = state.chipColors().content
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(if (selected) tint.copy(alpha = 0.16f) else LocalExtendedColors.current.surfaceAlt)
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) tint else scheme.outline,
+                shape = shape,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TaskStateGlyph(state = state, size = 16.dp)
         Spacer(Modifier.width(6.dp))
         Text(
             text = label,

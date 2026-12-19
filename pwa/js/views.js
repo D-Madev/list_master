@@ -5,6 +5,7 @@ import {
   MAX_TRASH_ENTRIES,
   PRIORITIES,
   PROJECT_STATUSES,
+  TASK_STATES,
   TRASH_RETENTION_DAYS,
   canHaveSubproject,
   childListsOf,
@@ -17,6 +18,7 @@ import {
   listProgress,
   pendingCount,
   pendingGroups,
+  normalizeTaskState,
   priorityMeta,
   progressFor,
   progressPercentage,
@@ -25,10 +27,13 @@ import {
   statusMeta,
   subtreeIds,
   taskBlockedBy,
+  taskBlockerMessage,
+  taskStateMeta,
   trashDaysLeft,
 } from './domain.js';
 import { escapeHtml, icon, projectIconMarkup, projectThumbMarkup } from './icons.js';
 import { highlightHtml } from './search.js';
+import { richTextHtml } from './links.js';
 import { SHORTCUT_ACTIONS, formatCombo, isMacPlatform } from './shortcuts.js';
 
 export function renderScreen(ctx) {
@@ -287,7 +292,6 @@ function renderProjectCard(project, ctx) {
   const doneToggle = doneToggleHtml(done, settings.showDoneTasks, hasTasks(progress));
 
   return `<article class="card project-card" data-drop-project="${escapeHtml(project.id)}">
-    ${project.cover ? `<img class="project-cover" src="${escapeHtml(project.cover)}" alt="Portada de ${escapeHtml(project.title)}">` : ''}
     <div class="card-head">
       <button class="card-open" data-action="open-project" data-id="${escapeHtml(project.id)}">
         <span class="icon-tile ${project.parentId ? 'sub' : ''}">${projectIconMarkup(project)}</span>
@@ -297,7 +301,7 @@ function renderProjectCard(project, ctx) {
       <button class="icon-button" data-action="project-menu" data-id="${escapeHtml(project.id)}" aria-label="Más Opciones De ${escapeHtml(project.title)}">${icon('more')}</button>
     </div>
     ${progressPill(progress)}
-    ${project.description ? `<p class="project-objective clamp-two">${escapeHtml(project.description)}</p>` : ''}
+    ${project.description ? `<p class="project-objective clamp-two rich-text">${richTextHtml(project.description)}</p>` : ''}
     <div class="properties">
       ${propertiesHtml(project, ui.inlineMenu)}
     </div>
@@ -346,6 +350,12 @@ function renderProjectDetail(ctx) {
   const ancestors = projectAncestorsFor(project, data.projects);
   const rows = projectTreeHtml(project, ctx, { includeRootChildren: true });
   const doneToggle = doneToggleHtml(progress.done, settings.showDoneTasks, hasTasks(progress));
+  const coverRevealed = ui.openCovers?.has(project.id) || false;
+  const coverHtml = project.cover
+    ? settings.showProjectCover === false && !coverRevealed
+      ? `<button type="button" class="cover-reveal" data-action="toggle-cover" data-id="${escapeHtml(project.id)}">${icon('image', 'tiny')} Mostrar portada</button>`
+      : `<img class="project-cover detail-cover" src="${escapeHtml(project.cover)}" alt="Portada de ${escapeHtml(project.title)}">`
+    : '';
 
   return `<main class="screen has-fab detail-screen">
     ${detailHeader(
@@ -353,7 +363,7 @@ function renderProjectDetail(ctx) {
        <span class="detail-title">${escapeHtml(project.title)}</span>
        <button class="icon-button" data-action="project-menu" data-id="${escapeHtml(project.id)}" aria-label="Más Opciones De ${escapeHtml(project.title)}">${icon('more')}</button>`,
     )}
-    ${project.cover ? `<img class="project-cover detail-cover" src="${escapeHtml(project.cover)}" alt="Portada de ${escapeHtml(project.title)}">` : ''}
+    ${coverHtml}
     ${breadcrumbHtml({
       rootLabel: 'Proyectos',
       rootAction: 'tab',
@@ -620,6 +630,18 @@ function renderSettings(ctx) {
     </section>
 
     <section class="settings-group">
+      <h3 class="section-title">Portadas De Proyectos</h3>
+      <div class="settings-card">
+        <label class="settings-row settings-toggle-row">
+          <span class="settings-icon">${icon('image', 'settings-icon')}</span>
+          <span class="settings-main"><strong>Mostrar la portada al entrar al proyecto</strong><small>${settings.showProjectCover !== false ? 'La portada se ve de entrada.' : 'Requiere un toque para abrirse.'}</small></span>
+          <input type="checkbox" class="switch" data-action="toggle-show-project-cover" ${settings.showProjectCover !== false ? 'checked' : ''}>
+        </label>
+      </div>
+      <p class="help">Activado, la portada aparece apenas abrís el proyecto. Desactivado, queda un botón «Mostrar portada» para abrirla con un toque. En las pestañas y tarjetas la portada nunca se muestra.</p>
+    </section>
+
+    <section class="settings-group">
       <h3 class="section-title">Atajos</h3>
       <div class="settings-card shortcuts-card">
         ${groups
@@ -801,10 +823,13 @@ function objectiveHtml(project, ui) {
     </form>`;
   }
   const hasDescription = Boolean(project.description);
-  return `<button type="button" class="objective-card ${hasDescription ? '' : 'is-empty'}" data-action="edit-project-objective" data-id="${escapeHtml(project.id)}" aria-label="${hasDescription ? 'Editar' : 'Agregar'} objetivo de ${escapeHtml(project.title)}">
-    <span class="objective-label">Objetivo</span>
-    ${hasDescription ? `<span class="project-description">${escapeHtml(project.description)}</span>` : '<span class="objective-placeholder">Agregar un objetivo…</span>'}
-  </button>`;
+  return `<div class="objective-card ${hasDescription ? '' : 'is-empty'}">
+    <div class="objective-head">
+      <span class="objective-label">Objetivo</span>
+      <button type="button" class="text-button objective-edit" data-action="edit-project-objective" data-id="${escapeHtml(project.id)}" aria-label="${hasDescription ? 'Editar' : 'Agregar'} objetivo de ${escapeHtml(project.title)}">${hasDescription ? 'Editar' : 'Agregar'}</button>
+    </div>
+    ${hasDescription ? `<div class="project-description rich-text">${richTextHtml(project.description)}</div>` : '<button type="button" class="objective-placeholder-button" data-action="edit-project-objective" data-id="${escapeHtml(project.id)}"><span class="objective-placeholder">Agregar un objetivo…</span></button>'}
+  </div>`;
 }
 
 export function selectionBarHtml(ctx) {
@@ -856,11 +881,22 @@ function inlineMenuHtml(type, project) {
 function taskRow(task, ctx, { project, draggable = false }) {
   const due = task.dueDate ? formatShortDate(task.dueDate) : null;
   const overdue = task.dueDate && !task.done && isOverdue(task.dueDate);
-  const blockedBy = taskBlockedBy(task, ctx.data.tasks);
+  const blockedBy = taskBlockedBy(task, ctx.data.tasks, ctx.data.projects, ctx.data.lists);
+  const state = normalizeTaskState(task.state);
+  const stateMeta = taskStateMeta(state);
   const selected = Boolean(ctx.ui.selectedTasks?.has(task.id));
+  const stateClass = !task.done && state !== 'pendiente' ? ` is-${state}` : '';
+  const stateMark = task.done
+    ? icon('check', 'check-mark')
+    : state === 'en_curso'
+      ? '<span class="state-progress" aria-hidden="true"></span>'
+      : state === 'en_pausa'
+        ? '<span class="state-pause" aria-hidden="true"><i></i><i></i></span>'
+        : '';
+  const blockerHint = taskBlockerMessage(blockedBy);
   const check = blockedBy
-    ? `<button class="task-check is-blocked" data-action="blocked-task" data-id="${escapeHtml(task.id)}" title="Se habilita cuando completás «${escapeHtml(blockedBy.title)}»" aria-label="${escapeHtml(task.title)}, bloqueada hasta completar ${escapeHtml(blockedBy.title)}">${icon('lock', 'check-mark lock-mark')}</button>`
-    : `<button class="task-check ${task.done ? 'is-checked' : ''}" data-action="toggle-task" data-id="${escapeHtml(task.id)}" aria-label="${escapeHtml(task.title)}, ${task.done ? 'hecha' : 'pendiente'}">${task.done ? icon('check', 'check-mark') : ''}</button>`;
+    ? `<button class="task-check is-blocked" data-action="blocked-task" data-id="${escapeHtml(task.id)}" title="${escapeHtml(blockerHint)}" aria-label="${escapeHtml(task.title)}, bloqueada: ${escapeHtml(blockerHint)}">${icon('lock', 'check-mark lock-mark')}</button>`
+    : `<button class="task-check ${task.done ? 'is-checked' : ''}${stateClass}" data-action="toggle-task" data-id="${escapeHtml(task.id)}" aria-label="${escapeHtml(task.title)}, ${task.done ? 'hecha' : `pendiente, ${stateMeta.label.toLowerCase()}`}">${stateMark}</button>`;
   const handle = draggable
     ? `<span class="drag-handle task-drag-handle" data-drag-handle aria-label="Mover ${escapeHtml(task.title)}">${icon('drag', 'tiny')}</span>`
     : '';

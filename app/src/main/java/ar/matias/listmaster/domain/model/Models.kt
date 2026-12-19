@@ -42,6 +42,18 @@ enum class Priority(val storedValue: String) {
     }
 }
 
+enum class TaskState(val storedValue: String) {
+    PENDING("pendiente"),
+    IN_PROGRESS("en_curso"),
+    PAUSED("en_pausa"),
+    ;
+
+    companion object {
+        fun fromStored(value: String?): TaskState? =
+            entries.firstOrNull { it.storedValue == value }
+    }
+}
+
 /** Orden de los proyectos: Alta, Media, Baja y al final los que no tienen prioridad. */
 val Priority?.sortRank: Int
     get() = when (this) {
@@ -86,6 +98,12 @@ data class Task(
      * proyecto o lista; no se permiten ciclos. Null = sin dependencia.
      */
     val dependsOn: String? = null,
+    /** Estado de ejecución (pendiente, en curso, en pausa). "Hecha" sigue siendo [done]. */
+    val state: TaskState = TaskState.PENDING,
+    /** Proyecto que debe estar Terminado para habilitar esta tarea. */
+    val dependsOnProject: String? = null,
+    /** Lista cuyos ítems deben estar todos hechos para habilitar esta tarea. */
+    val dependsOnList: String? = null,
 )
 
 /** Alta primero, después Media, Baja y sin prioridad; a igual prioridad, la más antigua. */

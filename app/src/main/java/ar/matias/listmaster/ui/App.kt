@@ -84,6 +84,7 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
         val data by viewModel.data.collectAsStateWithLifecycle()
         val showDoneTasks by viewModel.showDoneTasks.collectAsStateWithLifecycle()
         val showDoneListItems by viewModel.showDoneListItems.collectAsStateWithLifecycle()
+        val showProjectCover by viewModel.showProjectCover.collectAsStateWithLifecycle()
         val projectFilter by viewModel.projectFilter.collectAsStateWithLifecycle()
         val webSession by viewModel.webSession.collectAsStateWithLifecycle()
         val conexion by viewModel.conexion.collectAsStateWithLifecycle()
@@ -206,6 +207,7 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                         Screen.Projects -> ProjectsScreen(
                             projects = data.projects,
                             tasks = data.tasks,
+                            lists = data.lists,
                             filter = projectFilter,
                             onFilterChange = viewModel::setProjectFilter,
                             onOpenProject = viewModel::openProject,
@@ -217,7 +219,7 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                             showDoneTasks = showDoneTasks,
                             onShowDoneTasksChange = viewModel::setShowDoneTasks,
                             onToggleTask = { task -> viewModel.setTaskDone(task.id, !task.done) },
-                            onCreateTask = { projectId, title, dueDate, description, priority, location, dependsOn ->
+                            onCreateTask = { projectId, title, dueDate, description, priority, location, dependsOn, state, dependsOnProject, dependsOnList ->
                                 viewModel.createTask(
                                     projectId,
                                     title,
@@ -226,9 +228,12 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                                     priority,
                                     location,
                                     dependsOn,
+                                    state,
+                                    dependsOnProject,
+                                    dependsOnList,
                                 )
                             },
-                            onUpdateTask = { id, title, dueDate, description, priority, projectId, location, dependsOn ->
+                            onUpdateTask = { id, title, dueDate, description, priority, projectId, location, dependsOn, state, dependsOnProject, dependsOnList ->
                                 viewModel.updateTask(
                                     id,
                                     title,
@@ -238,6 +243,9 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                                     projectId,
                                     location,
                                     dependsOn,
+                                    state,
+                                    dependsOnProject,
+                                    dependsOnList,
                                 )
                             },
                             onDeleteTask = viewModel::deleteTask,
@@ -247,9 +255,10 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                         Screen.Pending -> PendingScreen(
                             projects = data.projects,
                             tasks = data.tasks,
+                            lists = data.lists,
                             onOpenProject = viewModel::openProject,
                             onToggleTask = { task -> viewModel.setTaskDone(task.id, !task.done) },
-                            onCreateTask = { projectId, title, dueDate, description, priority, location, dependsOn ->
+                            onCreateTask = { projectId, title, dueDate, description, priority, location, dependsOn, state, dependsOnProject, dependsOnList ->
                                 viewModel.createTask(
                                     projectId,
                                     title,
@@ -258,9 +267,12 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                                     priority,
                                     location,
                                     dependsOn,
+                                    state,
+                                    dependsOnProject,
+                                    dependsOnList,
                                 )
                             },
-                            onUpdateTask = { id, title, dueDate, description, priority, projectId, location, dependsOn ->
+                            onUpdateTask = { id, title, dueDate, description, priority, projectId, location, dependsOn, state, dependsOnProject, dependsOnList ->
                                 viewModel.updateTask(
                                     id,
                                     title,
@@ -270,6 +282,9 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                                     projectId,
                                     location,
                                     dependsOn,
+                                    state,
+                                    dependsOnProject,
+                                    dependsOnList,
                                 )
                             },
                             onDeleteTask = viewModel::deleteTask,
@@ -322,6 +337,8 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                             onBuscarPc = viewModel::buscarPc,
                             onOlvidarConexion = viewModel::olvidarConexion,
                             modifier = contentModifier,
+                            showProjectCover = showProjectCover,
+                            onShowProjectCoverChange = viewModel::setShowProjectCover,
                         )
 
                         is Screen.ProjectDetail -> ProjectDetailScreen(
@@ -329,6 +346,8 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                             focusTaskId = current.focusTaskId,
                             projects = data.projects,
                             tasks = data.tasks,
+                            lists = data.lists,
+                            showProjectCover = showProjectCover,
                             onBack = viewModel::back,
                             onEdit = viewModel::editProject,
                             onNewSubproject = viewModel::newProject,
@@ -339,7 +358,7 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                             showDoneTasks = showDoneTasks,
                             onShowDoneTasksChange = viewModel::setShowDoneTasks,
                             onToggleTask = { task -> viewModel.setTaskDone(task.id, !task.done) },
-                            onCreateTask = { projectId, title, dueDate, description, priority, location, dependsOn ->
+                            onCreateTask = { projectId, title, dueDate, description, priority, location, dependsOn, state, dependsOnProject, dependsOnList ->
                                 viewModel.createTask(
                                     projectId,
                                     title,
@@ -348,9 +367,12 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                                     priority,
                                     location,
                                     dependsOn,
+                                    state,
+                                    dependsOnProject,
+                                    dependsOnList,
                                 )
                             },
-                            onUpdateTask = { id, title, dueDate, description, priority, projectId, location, dependsOn ->
+                            onUpdateTask = { id, title, dueDate, description, priority, projectId, location, dependsOn, state, dependsOnProject, dependsOnList ->
                                 viewModel.updateTask(
                                     id,
                                     title,
@@ -360,6 +382,9 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                                     projectId,
                                     location,
                                     dependsOn,
+                                    state,
+                                    dependsOnProject,
+                                    dependsOnList,
                                 )
                             },
                             onDeleteTask = viewModel::deleteTask,

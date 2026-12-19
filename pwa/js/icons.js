@@ -86,11 +86,8 @@ export function projectIconMarkup(project) {
   return icon(project.parentId ? 'layers' : 'folder', 'icon project-icon-svg');
 }
 
-/** En las filas compactas la portada reemplaza al ícono para que se vea de entrada. */
+/** La portada solo se ve al entrar al proyecto; en las filas va siempre el ícono. */
 export function projectThumbMarkup(project) {
-  if (project.cover) {
-    return `<img class="project-cover-thumb" src="${escapeHtml(project.cover)}" alt="" aria-hidden="true">`;
-  }
   return projectIconMarkup(project);
 }
 

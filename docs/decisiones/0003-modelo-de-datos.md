@@ -26,7 +26,7 @@
 | `proyecto_padre` | UUID o `null` | No | `null` = proyecto raíz |
 | `prioridad` | enum o `null` | No | **Propuesta:** `Alta`, `Media`, `Baja`; ver decisión 1 |
 | `descripcion` | texto | No | Objetivo del proyecto, hasta 2000 caracteres; vacío por defecto |
-| `portada` | data URI o `null` | No | Imagen ya achicada, como `data:image/jpeg;base64,…`; máximo 1,5 MB |
+| `portada` | data URI o `null` | No | Imagen ya achicada, como `data:image/jpeg;base64,…`; máximo 1,5 MB; se ve solo en el detalle |
 | `creado` | ISO-8601 UTC | Sí | Para orden estable y export |
 | `actualizado` | ISO-8601 UTC | Sí | Último cambio de la fila del proyecto |
 
@@ -36,13 +36,16 @@
 |---|---|---|---|
 | `id` | UUID | Sí | Estable |
 | `titulo` | texto | Sí | 1–120 caracteres |
-| `hecha` | booleano | Sí | |
+| `hecha` | booleano | Sí | Completada; independiente del estado de ejecución |
+| `estado` | enum | Sí | `pendiente` (por defecto), `en_curso` o `en_pausa`; cada uno tiene una marca distinta en la UI |
 | `proyecto_id` | UUID | Sí | Debe existir; se puede cambiar desde el detalle de la tarea |
 | `fecha` | `YYYY-MM-DD` o `null` | No | Vencimiento, sin hora |
-| `descripcion` | texto | No | Hasta 2000 caracteres; vacío por defecto |
+| `descripcion` | texto | No | Hasta 2000 caracteres; vacío por defecto; admite vínculos `[texto](https://…)` y URLs `http(s)://…` |
 | `prioridad` | enum o `null` | No | `Alta`, `Media`, `Baja`; ordena dentro del proyecto |
 | `ubicacion` | texto | No | Hasta 200 caracteres; lugar libre (“Ferretería”, “Casa de Ana”) |
 | `depende_de` | UUID o `null` | No | Otra tarea que debe estar hecha primero; sin ciclos |
+| `depende_de_proyecto` | UUID o `null` | No | Proyecto que debe estar en estado `Terminado` para habilitar la tarea |
+| `depende_de_lista` | UUID o `null` | No | Lista que debe tener ítems (incluidas sublistas) y todos hechos |
 | `creado` | ISO-8601 UTC | Sí | Orden estable |
 | `actualizado` | ISO-8601 UTC | Sí | Último cambio |
 
@@ -264,6 +267,21 @@ La exclusión de subárboles cancelados está implementada en `ProgressCalculato
 | 5 | **Profundidad** | Raíz = 0; máximo 3 niveles de subproyectos (4 nodos); padre inmutable en el MVP | Simple, predecible, sin ciclos | Se permite mover proyectos y hay que validar ciclos al editar |
 | 6 | **Import** | Reemplazo total, validado y atómico, con confirmación | Es el flujo más simple y seguro para un archivo completo | Merge con conflictos: mucho más complejo |
 
+## Dependencias de tareas
+
+- Una tarea puede depender de **otra tarea** (de cualquier proyecto o lista), de un **proyecto** o de una **lista**.
+- Mientras falte la dependencia la tarea queda bloqueada y no se puede marcar como hecha; el repositorio lo rechaza con un mensaje que nombra lo que falta.
+- La dependencia de proyecto se libera solo cuando el proyecto está en estado `Terminado`; `Cancelado`, `Pausa`, `Postergado` y `Activo` siguen bloqueando.
+- La dependencia de lista se libera solo si la lista y sus sublistas tienen al menos un ítem y todos están hechos; una lista vacía bloquea.
+- Las dependencias entre tareas no pueden formar círculos ni apuntar a la propia tarea. Al borrar la tarea, proyecto o lista referida, la dependencia huérfana se limpia sola y deja de bloquear.
+- En el respaldo JSON: `depende_de`, `depende_de_proyecto`, `depende_de_lista` y `estado`; si faltan, se asumen `null` y `pendiente` (compatibilidad con respaldos viejos).
+- Las descripciones admiten vínculos clicables solo con esquemas `http`/`https`, tanto en `[texto](url)` como en URLs sueltas; el texto se escapa siempre.
+
+## Portada: visibilidad
+
+- La portada se muestra **únicamente dentro del detalle del proyecto**; nunca en pestañas, tarjetas ni filas.
+- La preferencia sincronizable `show_project_cover` (por defecto `true`) decide si se ve al abrir el proyecto o si queda un botón «Mostrar portada» que la revela con un toque.
+
 ### Menores (adoptadas)
 
 | # | Decisión | Propuesta |
@@ -276,8 +294,9 @@ La exclusión de subárboles cancelados está implementada en `ProgressCalculato
 | 22 | **Ubicación de la tarea** | Texto libre opcional (`ubicacion`), hasta 200 caracteres; se muestra en el detalle y viaja en el respaldo |
 | 23 | **Sesión Web** | El celular sirve la PWA y una API mínima por la red local; ver `0004-sesion-web.md` |
 | 24 | **Objetivo del proyecto** | `descripcion` opcional de hasta 2000 caracteres, editable en el formulario y en el detalle |
-| 26 | **Portada del proyecto** | `portada` opcional como data URI JPEG achicado a 1280 px y máximo 1,5 MB; se elige desde el formulario y se ve en fila, tarjeta y detalle. Room sube a la versión 11 con `ALTER TABLE projects ADD COLUMN cover TEXT` |
-| 25 | **Dependencias entre tareas** | `depende_de` opcional, entre tareas de cualquier proyecto o lista; se validan ciclos y la tarea queda bloqueada hasta completar la previa |
+| 26 | **Portada del proyecto** | `portada` opcional como data URI JPEG achicado a 1280 px y máximo 1,5 MB; se elige desde el formulario y se ve solo en el detalle. Room sube a la versión 11 con `ALTER TABLE projects ADD COLUMN cover TEXT`. La visibilidad por defecto se controla con `show_project_cover` |
+| 25 | **Dependencias de tareas** | `depende_de` opcional, entre tareas de cualquier proyecto o lista; se validan ciclos y la tarea queda bloqueada hasta completar la previa. Se ampliaron con `depende_de_proyecto` (requiere `Terminado`) y `depende_de_lista` (todos sus ítems hechos, no vacía) |
+| 27 | **Estado de ejecución y vínculos** | `estado` en tareas (`pendiente`, `en_curso`, `en_pausa`) con marca propia; vínculos azules clicables `[texto](http(s)://…)` y URLs sueltas en descripciones. Room sube a la versión 12 con `ALTER TABLE tasks ADD COLUMN state TEXT NOT NULL DEFAULT 'pendiente'`, `depends_on_project TEXT` y `depends_on_list TEXT` |
 | 12 | **Listas en subproyectos** | Se pueden vincular a cualquier nodo del árbol, no solo a raíces |
 | 13 | **Fechas** | Solo vencimiento (`YYYY-MM-DD`), sin hora, sin recordatorios |
 | 14 | **Tema** | Se guarda con SharedPreferences; claro/oscuro/sistema; sin color dinámico. Se usó SharedPreferences porque `androidx.datastore-preferences` no estaba en la caché local y la regla era no descargar dependencias nuevas |

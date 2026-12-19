@@ -46,6 +46,8 @@ class SyncAlmacen(
                 "due_date" to it.dueDate, "created_at" to it.createdAt,
                 "description" to it.description, "priority" to it.priority,
                 "location" to it.location, "depends_on" to it.dependsOn,
+                "state" to it.state, "depends_on_project" to it.dependsOnProject,
+                "depends_on_list" to it.dependsOnList,
             ))
         }
         db.listDao().getAll().mapTo(filas) {
@@ -110,6 +112,9 @@ class SyncAlmacen(
                     createdAt = texto(it, "created_at") ?: it.updatedAt, updatedAt = it.updatedAt,
                     description = texto(it, "description"), priority = texto(it, "priority"),
                     location = texto(it, "location"), dependsOn = texto(it, "depends_on"),
+                    state = texto(it, "state") ?: "pendiente",
+                    dependsOnProject = texto(it, "depends_on_project"),
+                    dependsOnList = texto(it, "depends_on_list"),
                 ))
             }
             padresPrimero(vivas.filter { it.tabla == Tablas.LISTAS }, "parent_id").forEach {

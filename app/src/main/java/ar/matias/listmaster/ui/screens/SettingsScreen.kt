@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -69,6 +70,8 @@ fun SettingsScreen(
     onStartWebSession: (Int) -> Unit,
     onStopWebSession: () -> Unit,
     modifier: Modifier = Modifier,
+    showProjectCover: Boolean = true,
+    onShowProjectCoverChange: (Boolean) -> Unit = {},
     conexion: Conexion = Conexion(),
     sincronizando: Boolean = false,
     buscandoPc: Boolean = false,
@@ -120,6 +123,23 @@ fun SettingsScreen(
                 label = stringResource(R.string.settings_theme_system),
                 selected = themeMode == ThemeMode.SYSTEM,
                 onClick = { onThemeChange(ThemeMode.SYSTEM) },
+            )
+        }
+
+        SectionHeader(
+            text = stringResource(R.string.settings_covers),
+            modifier = Modifier.padding(top = 24.dp),
+        )
+        Text(
+            text = stringResource(R.string.settings_covers_help),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 12.dp),
+        )
+        SurfaceBlock {
+            CoverVisibilityRow(
+                show = showProjectCover,
+                onChange = onShowProjectCoverChange,
             )
         }
 
@@ -423,6 +443,61 @@ private fun ThemeRow(
                 tint = MaterialTheme.colorScheme.primary,
             )
         }
+    }
+}
+
+@Composable
+private fun CoverVisibilityRow(
+    show: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clickable { onChange(!show) }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(LocalExtendedColors.current.surfaceAlt),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_star),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.settings_show_cover),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = stringResource(
+                    if (show) {
+                        R.string.settings_show_cover_on
+                    } else {
+                        R.string.settings_show_cover_off
+                    },
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(
+            checked = show,
+            onCheckedChange = onChange,
+        )
     }
 }
 

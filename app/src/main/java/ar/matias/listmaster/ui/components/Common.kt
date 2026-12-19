@@ -48,14 +48,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -72,6 +76,7 @@ import ar.matias.listmaster.R
 import ar.matias.listmaster.domain.ProjectProgress
 import ar.matias.listmaster.domain.model.Priority
 import ar.matias.listmaster.domain.model.ProjectStatus
+import ar.matias.listmaster.domain.model.TaskState
 import ar.matias.listmaster.ui.ChipColors
 import ar.matias.listmaster.ui.chipColors
 import ar.matias.listmaster.ui.iconRes
@@ -378,9 +383,13 @@ private fun Chip(
 }
 
 /**
- * Checkbox circular con una animación de completado: el círculo se rellena con
+ * Checkbox de tarea con una animación de completado: el círculo se rellena con
  * un rebote corto, el tilde se dibuja de izquierda a derecha y un halo se
  * expande y se apaga detrás. Si [done] ya viene en true al entrar no se anima.
+ *
+ * Sin hacer, la forma cuenta el estado de ejecución: círculo simple
+ * (pendiente), cuadrado redondeado azul (en curso) o círculo punteado con dos
+ * barras (en pausa).
  */
 @Composable
 fun TaskCheck(
@@ -389,15 +398,22 @@ fun TaskCheck(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     tint: Color = LocalExtendedColors.current.success,
+    state: TaskState = TaskState.PENDING,
 ) {
     val outline = MaterialTheme.colorScheme.outline
+    val extended = LocalExtendedColors.current
+    val stateColor = when (state) {
+        TaskState.PENDING -> outline
+        TaskState.IN_PROGRESS -> extended.highlight
+        TaskState.PAUSED -> extended.warning
+    }
     val fillColor by animateColorAsState(
         targetValue = if (done) tint else Color.Transparent,
         animationSpec = tween(durationMillis = 220, easing = EaseStandard),
         label = "checkFill",
     )
     val borderColor by animateColorAsState(
-        targetValue = if (done) tint else outline,
+        targetValue = if (done) tint else stateColor,
         animationSpec = tween(durationMillis = 220, easing = EaseStandard),
         label = "checkBorder",
     )
@@ -501,9 +517,10 @@ fun TaskCheck(
             contentAlignment = Alignment.Center,
         ) {
             val checkColor = MaterialTheme.colorScheme.surface
+            val density = LocalDensity.current
+            val stroke = with(density) { 1.5.dp.toPx() }
+            val radius = with(density) { 20.dp.toPx() } / 2f - stroke / 2f
             Canvas(modifier = Modifier.size(20.dp)) {
-                val stroke = 1.5.dp.toPx()
-                val radius = size.minDimension / 2f - stroke / 2f
                 val filled = fill.value
                 if (filled > 0f) {
                     drawCircle(
@@ -511,32 +528,89 @@ fun TaskCheck(
                         radius = radius * filled,
                     )
                 }
-                drawCircle(
-                    color = borderColor,
-                    radius = radius,
-                    style = Stroke(width = stroke),
-                )
-            }
-            Canvas(modifier = Modifier.size(13.dp)) {
-                val path = Path().apply {
-                    moveTo(size.width * 0.14f, size.height * 0.52f)
-                    lineTo(size.width * 0.4f, size.height * 0.78f)
-                    lineTo(size.width * 0.88f, size.height * 0.22f)
+                when {
+                    done -> drawCircle(
+                        color = borderColor,
+                        radius = radius,
+                        style = Stroke(width = stroke),
+                    )
+
+                    state == TaskState.IN_PROGRESS -> drawRoundRect(
+                        color = borderColor,
+                        topLeft = Offset(stroke / 2f, stroke / 2f),
+                        size = Size(size.width - stroke, size.height - stroke),
+                        cornerRadius = CornerRadius(5.dp.toPx()),
+                        style = Stroke(width = stroke),
+                    )
+
+                    state == TaskState.PAUSED -> drawCircle(
+                        color = borderColor,
+                        radius = radius,
+                        style = Stroke(
+                            width = stroke,
+                            pathEffect = PathEffect.dashPathEffect(
+                                floatArrayOf(3.dp.toPx(), 2.5.dp.toPx()),
+                            ),
+                        ),
+                    )
+
+                    else -> drawCircle(
+                        color = borderColor,
+                        radius = radius,
+                        style = Stroke(width = stroke),
+                    )
                 }
-                val progress = drawProgress.value
-                if (progress <= 0f) return@Canvas
-                val measure = PathMeasure().apply { setPath(path, false) }
-                val segment = Path()
-                measure.getSegment(0f, measure.length * progress, segment, true)
-                drawPath(
-                    path = segment,
-                    color = checkColor,
-                    style = Stroke(
-                        width = 2.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round,
-                    ),
-                )
+                if (!done && state == TaskState.IN_PROGRESS) {
+                    val mark = 8.dp.toPx()
+                    drawRoundRect(
+                        color = extended.highlight,
+                        topLeft = Offset((size.width - mark) / 2f, (size.height - mark) / 2f),
+                        size = Size(mark, mark),
+                        cornerRadius = CornerRadius(2.dp.toPx()),
+                    )
+                }
+                if (!done && state == TaskState.PAUSED) {
+                    val barWidth = 3.dp.toPx()
+                    val barHeight = 9.dp.toPx()
+                    val gap = 3.dp.toPx()
+                    val left = (size.width - (barWidth * 2 + gap)) / 2f
+                    val top = (size.height - barHeight) / 2f
+                    drawRoundRect(
+                        color = extended.warning,
+                        topLeft = Offset(left, top),
+                        size = Size(barWidth, barHeight),
+                        cornerRadius = CornerRadius(1.5.dp.toPx()),
+                    )
+                    drawRoundRect(
+                        color = extended.warning,
+                        topLeft = Offset(left + barWidth + gap, top),
+                        size = Size(barWidth, barHeight),
+                        cornerRadius = CornerRadius(1.5.dp.toPx()),
+                    )
+                }
+            }
+            if (done) {
+                Canvas(modifier = Modifier.size(13.dp)) {
+                    val path = Path().apply {
+                        moveTo(size.width * 0.14f, size.height * 0.52f)
+                        lineTo(size.width * 0.4f, size.height * 0.78f)
+                        lineTo(size.width * 0.88f, size.height * 0.22f)
+                    }
+                    val progress = drawProgress.value
+                    if (progress <= 0f) return@Canvas
+                    val measure = PathMeasure().apply { setPath(path, false) }
+                    val segment = Path()
+                    measure.getSegment(0f, measure.length * progress, segment, true)
+                    drawPath(
+                        path = segment,
+                        color = checkColor,
+                        style = Stroke(
+                            width = 2.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round,
+                        ),
+                    )
+                }
             }
         }
     }
@@ -551,25 +625,127 @@ fun BlockedTaskCheck(
     dependencyTitle: String,
     onBlocked: () -> Unit,
     modifier: Modifier = Modifier,
+    description: String? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val resolvedDescription =
+        description ?: stringResource(R.string.task_blocked_description, dependencyTitle)
     Box(
         modifier = modifier
             .size(20.dp)
             .clip(CircleShape)
             .background(scheme.surfaceVariant.copy(alpha = 0.6f))
-            .border(1.5.dp, scheme.outline, CircleShape)
+            .border(
+                width = 1.5.dp,
+                color = scheme.outline,
+                shape = CircleShape,
+            )
             .clickable(onClick = onBlocked),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = Icons.Outlined.Lock,
-            contentDescription = stringResource(R.string.task_blocked_description, dependencyTitle),
+            contentDescription = resolvedDescription,
             modifier = Modifier.size(12.dp),
             tint = scheme.onSurfaceVariant,
         )
     }
 }
+
+/** Marca chica y estática del estado de ejecución para selectores. */
+@Composable
+fun TaskStateGlyph(
+    state: TaskState,
+    modifier: Modifier = Modifier,
+    size: Dp = 16.dp,
+) {
+    val outline = MaterialTheme.colorScheme.outline
+    val extended = LocalExtendedColors.current
+    val color = when (state) {
+        TaskState.PENDING -> outline
+        TaskState.IN_PROGRESS -> extended.highlight
+        TaskState.PAUSED -> extended.warning
+    }
+    Canvas(modifier = modifier.size(size)) {
+        val stroke = 1.4.dp.toPx()
+        val radius = this.size.minDimension / 2f - stroke / 2f
+        when (state) {
+            TaskState.PENDING -> drawCircle(
+                color = color,
+                radius = radius,
+                style = Stroke(width = stroke),
+            )
+
+            TaskState.IN_PROGRESS -> {
+                val inset = stroke / 2f
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(inset, inset),
+                    size = Size(this.size.width - stroke, this.size.height - stroke),
+                    cornerRadius = CornerRadius(this.size.minDimension * 0.24f),
+                    style = Stroke(width = stroke),
+                )
+                val mark = this.size.minDimension * 0.4f
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(
+                        (this.size.width - mark) / 2f,
+                        (this.size.height - mark) / 2f,
+                    ),
+                    size = Size(mark, mark),
+                    cornerRadius = CornerRadius(this.size.minDimension * 0.08f),
+                )
+            }
+
+            TaskState.PAUSED -> {
+                drawCircle(
+                    color = color,
+                    radius = radius,
+                    style = Stroke(
+                        width = stroke,
+                        pathEffect = PathEffect.dashPathEffect(
+                            floatArrayOf(this.size.minDimension * 0.16f, this.size.minDimension * 0.12f),
+                        ),
+                    ),
+                )
+                val barWidth = this.size.minDimension * 0.15f
+                val barHeight = this.size.minDimension * 0.45f
+                val gap = this.size.minDimension * 0.15f
+                val left = (this.size.width - (barWidth * 2 + gap)) / 2f
+                val top = (this.size.height - barHeight) / 2f
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(left, top),
+                    size = Size(barWidth, barHeight),
+                    cornerRadius = CornerRadius(barWidth / 2f),
+                )
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(left + barWidth + gap, top),
+                    size = Size(barWidth, barHeight),
+                    cornerRadius = CornerRadius(barWidth / 2f),
+                )
+            }
+        }
+    }
+}
+
+/** Check de un ítem de lista (sin estados de ejecución). */
+@Composable
+fun SmallCheckMark(
+    done: Boolean,
+    contentDescription: String,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = LocalExtendedColors.current.success,
+) = TaskCheck(
+    done = done,
+    contentDescription = contentDescription,
+    onToggle = onToggle,
+    modifier = modifier,
+    tint = tint,
+    state = TaskState.PENDING,
+)
 
 /**
  * Título de tarea o ítem que se tacha al completarse: el color cruza al verde

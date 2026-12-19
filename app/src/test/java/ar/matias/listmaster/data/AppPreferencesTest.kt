@@ -70,6 +70,18 @@ class AppPreferencesTest {
     }
 
     @Test
+    fun `por defecto la portada del proyecto se ve`() {
+        val prefs = AppPreferences(contexto)
+        assertTrue(prefs.showProjectCover.value)
+        prefs.setShowProjectCover(false)
+        assertFalse(prefs.showProjectCover.value)
+        assertFalse(AppPreferences(contexto).showProjectCover.value)
+        assertEquals("false", prefs.leer()["show_project_cover"])
+        prefs.escribir("show_project_cover", "true")
+        assertTrue(prefs.showProjectCover.value)
+    }
+
+    @Test
     fun `un filtro viaja como lista ordenada y actualiza el filtro`() {
         val prefs = AppPreferences(contexto)
         prefs.escribir("filter_statuses", "[\"Pausa\"]")

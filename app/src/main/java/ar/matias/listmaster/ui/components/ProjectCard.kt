@@ -44,10 +44,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ar.matias.listmaster.R
 import ar.matias.listmaster.domain.ProjectProgress
+import ar.matias.listmaster.domain.TaskBlocker
 import ar.matias.listmaster.domain.model.Project
 import ar.matias.listmaster.domain.model.ProjectStatus
 import ar.matias.listmaster.domain.model.Task
+import ar.matias.listmaster.ui.blockedDescription
 import ar.matias.listmaster.ui.chipColors
+import ar.matias.listmaster.ui.descriptionRes
 import ar.matias.listmaster.ui.formatShort
 import ar.matias.listmaster.ui.labelRes
 import ar.matias.listmaster.ui.screens.DetailRow
@@ -91,21 +94,13 @@ fun ProjectCompactRow(
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (project.cover != null) {
-            ProjectCoverImage(
-                cover = project.cover,
-                contentDescription = null,
-                modifier = Modifier.size(32.dp),
-                shape = RoundedCornerShape(10.dp),
-            )
-        } else {
-            ProjectIconTile(
-                project = project,
-                contentDescription = null,
-                size = 32,
-                modifier = Modifier.clip(RoundedCornerShape(10.dp)),
-            )
-        }
+        // La portada vive solo en el detalle: acá siempre va el ícono.
+        ProjectIconTile(
+            project = project,
+            contentDescription = null,
+            size = 32,
+            modifier = Modifier.clip(RoundedCornerShape(10.dp)),
+        )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -208,17 +203,6 @@ internal fun ProjectCard(
             )
             .padding(16.dp),
     ) {
-        if (project.cover != null) {
-            ProjectCoverImage(
-                cover = project.cover,
-                contentDescription = stringResource(R.string.cd_project_cover, project.title),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(140.dp),
-                shape = RoundedCornerShape(14.dp),
-            )
-            Spacer(Modifier.height(14.dp))
-        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             ProjectIconTile(
                 project = project,
@@ -352,15 +336,16 @@ fun TaskRow(
     onToggle: () -> Unit,
     onOpen: (() -> Unit)?,
     modifier: Modifier = Modifier,
-    blockedBy: Task? = null,
+    blockedBy: TaskBlocker? = null,
     ancestorContinues: List<Boolean> = emptyList(),
     connectorGap: Dp = 0.dp,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val contentDescription = stringResource(
-        if (task.done) R.string.task_done_description else R.string.task_pending_description,
-        task.title,
-    )
+    val contentDescription = if (task.done) {
+        stringResource(R.string.task_done_description, task.title)
+    } else {
+        task.state.descriptionRes(task.title)
+    }
 
     TreeRow(
         depth = depth,
@@ -374,12 +359,14 @@ fun TaskRow(
             BlockedTaskCheck(
                 dependencyTitle = blockedBy.title,
                 onBlocked = onToggle,
+                description = blockedBy.blockedDescription(),
             )
         } else {
             TaskCheck(
                 done = task.done,
                 contentDescription = contentDescription,
                 onToggle = onToggle,
+                state = task.state,
             )
         }
         Column(

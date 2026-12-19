@@ -71,6 +71,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -806,6 +810,82 @@ body.has-nav .selection-bar {
   text-transform: uppercase;
 }
 
+.objective-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.objective-head .objective-label {
+  margin-bottom: 0;
+}
+
+.objective-edit {
+  min-height: 28px;
+  padding: 0 4px;
+  font-size: 12px;
+}
+
+.rich-text {
+  overflow-wrap: anywhere;
+}
+
+.rich-link {
+  color: var(--highlight);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+.rich-link:hover,
+.rich-link:focus-visible {
+  text-decoration-thickness: 2px;
+}
+
+.description-preview {
+  margin: -4px 0 12px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: var(--surface-alt);
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.description-help {
+  margin: -8px 0 12px;
+}
+
+.description-help code {
+  padding: 1px 4px;
+  border-radius: 5px;
+  background: var(--surface-alt);
+  font-size: 11.5px;
+}
+
+.cover-reveal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 12px;
+  border: 1px dashed var(--outline);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cover-reveal:active {
+  background: var(--surface-alt);
+}
+
 .progress-pill {
   display: flex;
   flex-direction: column;
@@ -1360,6 +1440,101 @@ body.has-nav .selection-bar {
 
 .task-row.is-blocked .task-meta {
   opacity: 0.65;
+}
+
+/* Estados de ejecución: cada uno usa una forma distinta para reconocerlo sin leer. */
+.task-check.is-en_curso::before {
+  border-color: var(--highlight);
+  border-radius: 7px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 0 var(--accent);
+}
+
+.task-check.is-en_pausa::before {
+  border-color: var(--warning);
+  border-style: dashed;
+  background: var(--surface);
+}
+
+.task-check .state-progress {
+  position: relative;
+  z-index: 1;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--highlight);
+}
+
+.task-check .state-pause {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.task-check .state-pause i {
+  display: block;
+  width: 3px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--warning);
+}
+
+.state-options {
+  gap: 7px;
+}
+
+.state-option {
+  flex: 1 1 auto;
+  justify-content: center;
+  min-height: 42px;
+  padding: 0 12px;
+}
+
+.state-option-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+
+.state-option-pending {
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+.state-option-progress {
+  border: 1.5px solid currentColor;
+  border-radius: 4px;
+  background: linear-gradient(135deg, currentColor 0 50%, transparent 50% 100%);
+}
+
+.state-option-pause {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 1.5px dashed currentColor;
+  border-radius: 50%;
+}
+
+.state-option-pause i {
+  display: block;
+  width: 2px;
+  height: 7px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.state-option.is-selected .state-option-pending,
+.state-option.is-selected .state-option-progress {
+  background-color: var(--surface);
+}
+
+.state-option.is-selected .state-option-progress {
+  background: linear-gradient(135deg, currentColor 0 50%, var(--surface) 50% 100%);
 }
 
 .item-title .strike-overlay {
@@ -2460,8 +2635,11 @@ body.mobile-search-open #toast-root {
   position: absolute;
   inset: 0;
   background: var(--scrim);
-  animation: fade-in 220ms ease-out;
   touch-action: none;
+}
+
+.sheet-layer.is-entering .scrim {
+  animation: fade-in 220ms ease-out;
 }
 
 .sheet {
@@ -2476,6 +2654,9 @@ body.mobile-search-open #toast-root {
   border-radius: 24px 24px 0 0;
   background: var(--surface);
   box-shadow: var(--shadow-high);
+}
+
+.sheet.is-entering {
   animation: sheet-in 250ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
@@ -2675,11 +2856,14 @@ body.mobile-search-open #toast-root {
 
 .is-task-sheet .field-title { order: 1; }
 .is-task-sheet .field-description { order: 2; }
+.is-task-sheet .description-preview,
+.is-task-sheet .description-help { order: 2; }
 .is-task-sheet .field-priority { order: 3; }
-.is-task-sheet .field-date { order: 4; }
-.is-task-sheet .field-project { order: 5; }
-.is-task-sheet .field-dependency { order: 6; }
-.is-task-sheet .field-location { order: 7; }
+.is-task-sheet .field-state { order: 4; }
+.is-task-sheet .field-date { order: 5; }
+.is-task-sheet .field-project { order: 6; }
+.is-task-sheet .field-dependency { order: 7; }
+.is-task-sheet .field-location { order: 8; }
 
 .priority-segments {
   display: grid;

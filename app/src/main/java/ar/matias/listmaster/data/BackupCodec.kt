@@ -19,6 +19,7 @@ import ar.matias.listmaster.domain.model.Project
 import ar.matias.listmaster.domain.model.ProjectStatus
 import ar.matias.listmaster.domain.model.Task
 import ar.matias.listmaster.domain.model.TaskList
+import ar.matias.listmaster.domain.model.TaskState
 import ar.matias.listmaster.domain.model.TrashEntry
 import ar.matias.listmaster.domain.model.TrashKind
 import com.google.gson.GsonBuilder
@@ -93,6 +94,11 @@ object BackupCodec {
                     if (task.priority != null) addProperty("prioridad", task.priority.storedValue)
                     if (task.location.isNotEmpty()) addProperty("ubicacion", task.location)
                     if (task.dependsOn != null) addProperty("depende_de", task.dependsOn)
+                    if (task.state != TaskState.PENDING) addProperty("estado", task.state.storedValue)
+                    if (task.dependsOnProject != null) {
+                        addProperty("depende_de_proyecto", task.dependsOnProject)
+                    }
+                    if (task.dependsOnList != null) addProperty("depende_de_lista", task.dependsOnList)
                     addProperty("creado", task.createdAt.toString())
                     addProperty("actualizado", task.updatedAt.toString())
                 })
@@ -211,6 +217,14 @@ object BackupCodec {
                 throw BackupException("La tarea «${task.title}» tiene una dependencia circular.")
             }
         }
+        tasks.forEach { task ->
+            val projectDependency = task.dependsOnProject ?: return@forEach
+            if (projectDependency !in projectIds) {
+                throw BackupException(
+                    "La tarea «${task.title}» depende de un proyecto que no existe.",
+                )
+            }
+        }
 
         val lists = obj.requireArray("listas").mapIndexed { index, element ->
             parseList(element, index, ids, projectIds)
@@ -227,6 +241,12 @@ object BackupCodec {
             }
             if (depth > MAX_SUBLIST_DEPTH) {
                 throw BackupException("Hay listas anidadas más de tres niveles.")
+            }
+        }
+        tasks.forEach { task ->
+            val listDependency = task.dependsOnList ?: return@forEach
+            if (listDependency !in listIds) {
+                throw BackupException("La tarea «${task.title}» depende de una lista que no existe.")
             }
         }
 
@@ -374,6 +394,19 @@ object BackupCodec {
         val dependsOn = obj.optionalString("depende_de")?.also { value ->
             validateUuid(value, "tarea «$title»")
         }
+        val dependsOnProject = obj.optionalString("depende_de_proyecto")?.also { value ->
+            validateUuid(value, "tarea «$title»")
+        }
+        val dependsOnList = obj.optionalString("depende_de_lista")?.also { value ->
+            validateUuid(value, "tarea «$title»")
+        }
+        val rawState = obj.optionalString("estado")
+        val state = if (rawState == null) {
+            TaskState.PENDING
+        } else {
+            TaskState.fromStored(rawState)
+                ?: throw BackupException("La tarea «$title» tiene un estado inválido.")
+        }
         val createdAt = obj.requireInstant("creado", "tarea «$title»")
         val updatedAt = obj.optionalInstant("actualizado") ?: createdAt
         return Task(
@@ -388,6 +421,9 @@ object BackupCodec {
             priority = priority,
             location = location,
             dependsOn = dependsOn,
+            state = state,
+            dependsOnProject = dependsOnProject,
+            dependsOnList = dependsOnList,
         )
     }
 

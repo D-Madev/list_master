@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TrashEntryEntity::class,
         SyncFotoEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = true,
 )
 abstract class ListMasterDatabase : RoomDatabase() {
@@ -162,6 +162,18 @@ abstract class ListMasterDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Las tareas suman estado de ejecución y dependencias de proyecto y
+         * lista. Son columnas nuevas con valores por defecto seguros.
+         */
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tasks ADD COLUMN state TEXT NOT NULL DEFAULT 'pendiente'")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN depends_on_project TEXT")
+                db.execSQL("ALTER TABLE tasks ADD COLUMN depends_on_list TEXT")
+            }
+        }
+
         fun create(context: Context): ListMasterDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
@@ -179,6 +191,7 @@ abstract class ListMasterDatabase : RoomDatabase() {
                     MIGRATION_8_9,
                     MIGRATION_9_10,
                     MIGRATION_10_11,
+                    MIGRATION_11_12,
                 )
                 .build()
     }

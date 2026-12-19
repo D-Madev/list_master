@@ -28,6 +28,13 @@ export const PRIORITIES = [
   { value: 'Baja', label: 'Baja', tone: 'neutral' },
 ];
 
+/** Estados de ejecución de una tarea (el "hecha" sigue siendo `done`). */
+export const TASK_STATES = [
+  { value: 'pendiente', label: 'Pendiente', tone: 'neutral' },
+  { value: 'en_curso', label: 'En Curso', tone: 'info' },
+  { value: 'en_pausa', label: 'En Pausa', tone: 'warning' },
+];
+
 export const CLOSED_STATUSES = new Set(['Terminado', 'Cancelado']);
 export const DEFAULT_STATUSES = ['Activo', 'Pausa', 'Postergado'];
 export const ALL_PRIORITIES = ['Alta', 'Media', 'Baja', null];
@@ -42,6 +49,14 @@ export function statusMeta(value) {
 
 export function priorityMeta(value) {
   return PRIORITIES.find((item) => item.value === value) || null;
+}
+
+export function taskStateMeta(value) {
+  return TASK_STATES.find((item) => item.value === value) || TASK_STATES[0];
+}
+
+export function normalizeTaskState(value) {
+  return TASK_STATES.some((item) => item.value === value) ? value : 'pendiente';
 }
 
 export function priorityRank(priority) {
@@ -74,14 +89,50 @@ export function compareProjects(a, b) {
 }
 
 /**
- * La tarea que bloquea a otra, si todavía no está hecha. Una dependencia
- * eliminada no bloquea: la tarea vuelve a estar disponible.
+ * Lo que bloquea a una tarea, si todavía no está hecho. Puede depender de otra
+ * tarea, de un proyecto (tiene que estar Terminado) o de una lista (todos sus
+ * ítems hechos). Una dependencia eliminada no bloquea.
  */
-export function taskBlockedBy(task, tasks = []) {
-  if (!task || task.done || !task.dependsOn) return null;
-  const dependency = tasks.find((candidate) => candidate.id === task.dependsOn);
-  if (!dependency || dependency.done) return null;
-  return dependency;
+export function taskBlocker(task, tasks = [], projects = [], lists = []) {
+  if (!task || task.done) return null;
+  if (task.dependsOn) {
+    const dependency = tasks.find((candidate) => candidate.id === task.dependsOn);
+    if (dependency && !dependency.done) {
+      return { kind: 'task', id: dependency.id, title: dependency.title };
+    }
+  }
+  if (task.dependsOnProject) {
+    const project = projects.find((candidate) => candidate.id === task.dependsOnProject);
+    if (project && project.status !== 'Terminado') {
+      return { kind: 'project', id: project.id, title: project.title };
+    }
+  }
+  if (task.dependsOnList) {
+    const list = lists.find((candidate) => candidate.id === task.dependsOnList);
+    if (list) {
+      const progress = listProgress(list, lists);
+      if (!progress.total || progress.done < progress.total) {
+        return { kind: 'list', id: list.id, title: list.title };
+      }
+    }
+  }
+  return null;
+}
+
+/** Compatibilidad: devuelve el bloqueo (tarea, proyecto o lista) con `.title`. */
+export function taskBlockedBy(task, tasks = [], projects = [], lists = []) {
+  return taskBlocker(task, tasks, projects, lists);
+}
+
+export function taskBlockerMessage(blocker) {
+  if (!blocker) return '';
+  if (blocker.kind === 'project') {
+    return `Se habilita cuando marcás Terminado el proyecto «${blocker.title}».`;
+  }
+  if (blocker.kind === 'list') {
+    return `Se habilita cuando completás todos los ítems de «${blocker.title}».`;
+  }
+  return `Se habilita cuando completás «${blocker.title}».`;
 }
 
 export function taskIsBlocked(task, tasks = []) {
@@ -104,11 +155,19 @@ export function wouldCreateTaskCycle(taskId, dependencyId, tasks = []) {
   return false;
 }
 
-/** Campos de la tarea que dependen de otra tarea y quedaron huérfanos. */
-export function clearMissingTaskDependencies(tasks = []) {
+/** Campos de dependencia que apuntaban a algo que ya no existe quedan huérfanos. */
+export function clearMissingTaskDependencies(tasks = [], projects = null, lists = null) {
   const ids = new Set(tasks.map((task) => task.id));
+  const projectIds = projects ? new Set(projects.map((project) => project.id)) : null;
+  const listIds = lists ? new Set(lists.map((list) => list.id)) : null;
   tasks.forEach((task) => {
     if (task.dependsOn && !ids.has(task.dependsOn)) task.dependsOn = null;
+    if (projectIds && task.dependsOnProject && !projectIds.has(task.dependsOnProject)) {
+      task.dependsOnProject = null;
+    }
+    if (listIds && task.dependsOnList && !listIds.has(task.dependsOnList)) {
+      task.dependsOnList = null;
+    }
   });
   return tasks;
 }

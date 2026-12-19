@@ -50,6 +50,8 @@ import ar.matias.listmaster.domain.model.Priority
 import ar.matias.listmaster.domain.model.Project
 import ar.matias.listmaster.domain.model.ProjectStatus
 import ar.matias.listmaster.domain.model.Task
+import ar.matias.listmaster.domain.model.TaskList
+import ar.matias.listmaster.domain.model.TaskState
 import ar.matias.listmaster.ui.components.CenteredEmpty
 import ar.matias.listmaster.ui.components.ProjectCard
 import ar.matias.listmaster.ui.components.ProjectCompactRow
@@ -83,10 +85,11 @@ fun ProjectsScreen(
     showDoneTasks: Boolean,
     onShowDoneTasksChange: (Boolean) -> Unit,
     onToggleTask: (Task) -> Unit,
-    onCreateTask: (String, String, LocalDate?, String, Priority?, String, String?) -> Unit,
-    onUpdateTask: (String, String, LocalDate?, String, Priority?, String, String, String?) -> Unit,
+    onCreateTask: (String, String, LocalDate?, String, Priority?, String, String?, TaskState, String?, String?) -> Unit,
+    onUpdateTask: (String, String, LocalDate?, String, Priority?, String, String, String?, TaskState, String?, String?) -> Unit,
     onDeleteTask: (String) -> Unit,
     modifier: Modifier = Modifier,
+    lists: List<TaskList> = emptyList(),
 ) {
     // Los ids abiertos se guardan para que el estado sobreviva a la rotación.
     var expandedIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
@@ -130,6 +133,7 @@ fun ProjectsScreen(
             project = project,
             projects = projects,
             tasks = tasks,
+            lists = lists,
             showDoneTasks = showDoneTasks,
             onOpenProject = onOpenProject,
             onMenu = { menuProject = project },
@@ -400,9 +404,10 @@ fun ProjectsScreen(
             task = editor.task,
             projects = projects,
             tasks = tasks,
+            lists = lists,
             initialProjectId = editor.projectId,
             onDismiss = { taskEditor = null },
-            onSave = { title, dueDate, description, priority, targetProjectId, location, dependsOn ->
+            onSave = { title, dueDate, description, priority, targetProjectId, location, dependsOn, state, dependsOnProject, dependsOnList ->
                 if (editor.task == null) {
                     onCreateTask(
                         targetProjectId,
@@ -412,6 +417,9 @@ fun ProjectsScreen(
                         priority,
                         location,
                         dependsOn,
+                        state,
+                        dependsOnProject,
+                        dependsOnList,
                     )
                 } else {
                     onUpdateTask(
@@ -423,6 +431,9 @@ fun ProjectsScreen(
                         targetProjectId,
                         location,
                         dependsOn,
+                        state,
+                        dependsOnProject,
+                        dependsOnList,
                     )
                 }
                 taskEditor = null
@@ -442,6 +453,7 @@ private fun ProjectCardItem(
     project: Project,
     projects: List<Project>,
     tasks: List<Task>,
+    lists: List<TaskList>,
     showDoneTasks: Boolean,
     onOpenProject: (String) -> Unit,
     onMenu: () -> Unit,
@@ -457,13 +469,14 @@ private fun ProjectCardItem(
     val completionReveal = rememberCompletionReveal()
     Column(modifier = Modifier.animateContentSize()) {
         if (expanded) {
-            val rows = remember(project.id, projects, tasks, showDoneTasks, completionReveal.ids) {
+            val rows = remember(project.id, projects, tasks, lists, showDoneTasks, completionReveal.ids) {
                 buildDetailRows(
                     project,
                     projects,
                     tasks,
                     showDoneTasks,
                     extraVisibleIds = completionReveal.ids,
+                    lists = lists,
                 )
             }
             ProjectCard(

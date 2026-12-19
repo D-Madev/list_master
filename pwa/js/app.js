@@ -12,6 +12,7 @@ import {
   MAX_TRASH_ENTRIES,
   PRIORITIES,
   PROJECT_STATUSES,
+  TASK_STATES,
   TRASH_RETENTION_DAYS,
   canHaveSublist,
   canHaveSubproject,
@@ -20,12 +21,14 @@ import {
   flattenProjects,
   isClosed,
   listDepth,
+  listProgress,
   mergeReorder,
   moveItemBetweenLists,
   normalizeCover,
   normalizeDescription,
   normalizeIcon,
   normalizeLocation,
+  normalizeTaskState,
   normalizeTitle,
   nowIso,
   newId,
@@ -34,6 +37,9 @@ import {
   pruneTrash,
   subtreeIds,
   taskBlockedBy,
+  taskBlockerMessage,
+  taskStateMeta,
+  taskBlocker,
   validListParents,
   validProjectParents,
   wouldCreateTaskCycle,
@@ -42,6 +48,7 @@ import { decodeBackup, encodeBackup } from './backup.js';
 import { loadData, loadSettings, saveData, saveSettings } from './store.js';
 import { ICON_KEYS, escapeHtml, icon, projectIconMarkup } from './icons.js';
 import { attachLocationField } from './location.js';
+import { richTextHtml } from './links.js';
 import { applyEmoji, emojiQueryAt, searchEmojis } from './emoji.js';
 import {
   DEFAULT_SHORTCUTS,
@@ -63,7 +70,7 @@ import {
 } from './views.js';
 import { createSearchIndex, foldText, highlightHtml } from './search.js';
 
-const APP_VERSION = '2.11.0';
+const APP_VERSION = '2.13.0';
 // Tachar tarda en verse y la fila se va suave: se re-renderiza al final.
 const COMPLETION_LEAVE_MS = 620;
 const COMPLETION_TOTAL_MS = 900;
@@ -71,6 +78,7 @@ const DEFAULT_SETTINGS = {
   theme: 'system',
   showDoneTasks: false,
   showDoneListItems: false,
+  showProjectCover: true,
   filter: {
     statuses: [...DEFAULT_STATUSES],
     priorities: [...ALL_PRIORITIES],
@@ -87,6 +95,7 @@ let ui = {
   collapsedLists: new Set(),
   addingProjectId: null,
   selectedTasks: new Set(),
+  openCovers: new Set(),
   inlineMenu: null,
   objectiveEditing: null,
   captureShortcut: null,
@@ -177,6 +186,7 @@ function navigate(name, id = null) {
   closeAllSheets();
   clearSearch();
   ui.selectedTasks.clear();
+  ui.openCovers.clear();
   ui.inlineMenu = null;
   ui.objectiveEditing = null;
   const target = `#/${name}${id ? `/${encodeURIComponent(id)}` : ''}`;
@@ -194,6 +204,7 @@ function handleHashChange() {
   closeAllSheets();
   clearSearch();
   ui.selectedTasks.clear();
+  ui.openCovers.clear();
   ui.inlineMenu = null;
   ui.objectiveEditing = null;
   render();
@@ -554,9 +565,29 @@ function routeTitle(current) {
 
 function renderOverlay({ focus = false } = {}) {
   hideEmojiSuggestions();
+  const scrolls = Array.from(overlayRoot.querySelectorAll('.sheet-body')).map(
+    (element) => element.scrollTop,
+  );
+  const entering = new Set();
+  sheets.forEach((sheet) => {
+    if (!sheet.__shown) entering.add(sheet);
+  });
   overlayRoot.innerHTML = sheets
-    .map((sheet, index) => renderSheet(sheet, index))
+    .map((sheet, index) => {
+      const html = renderSheet(sheet, index);
+      return entering.has(sheet)
+        ? html
+            .replace('class="sheet-layer"', 'class="sheet-layer is-entering"')
+            .replace('class="sheet ', 'class="sheet is-entering ')
+        : html;
+    })
     .join('');
+  sheets.forEach((sheet) => {
+    sheet.__shown = true;
+  });
+  overlayRoot.querySelectorAll('.sheet-body').forEach((element, index) => {
+    if (scrolls[index] != null) element.scrollTop = scrolls[index];
+  });
   document.body.classList.toggle('sheet-open', sheets.length > 0);
   if (focus && sheets.length) {
     const top = sheets[sheets.length - 1];
@@ -654,6 +685,23 @@ function renderTaskSheet(sheet, index) {
   const task = sheet.taskId ? findTask(sheet.taskId) : null;
   const project = findProject(draft.projectId);
   const dependency = draft.dependsOn ? findTask(draft.dependsOn) : null;
+  const dependencyProject = draft.dependsOnProject ? findProject(draft.dependsOnProject) : null;
+  const dependencyList = draft.dependsOnList ? findList(draft.dependsOnList) : null;
+  const selectedState = normalizeTaskState(draft.state);
+  const dependencyLabel = dependency
+    ? `«${dependency.title}»`
+    : dependencyProject
+      ? `Proyecto: ${dependencyProject.title}`
+      : dependencyList
+        ? `Lista: ${dependencyList.title}`
+        : 'Sin Dependencia';
+  const dependencySub = dependency
+    ? projectPathFor(dependency.projectId)
+    : dependencyProject
+      ? 'Debe estar Terminado'
+      : dependencyList
+        ? 'Todos los ítems hechos'
+        : '';
   const title = task ? 'Editar Tarea' : 'Nueva Tarea';
   const dateText = draft.dueDate ? formatLongDate(draft.dueDate) : 'Sin Fecha';
   const body = `
@@ -667,6 +715,8 @@ function renderTaskSheet(sheet, index) {
           ${fieldLabel('align-left', 'Descripción', { optional: true })}
           <textarea class="input textarea" name="description" maxlength="2000" rows="3" autocapitalize="sentences" placeholder="Un detalle que no querés olvidar">${escapeHtml(draft.description)}</textarea>
         </label>
+        <div class="description-preview rich-text" data-description-preview ${draft.description && draft.description.trim() ? '' : 'hidden'}>${richTextHtml(draft.description)}</div>
+        <p class="help description-help" ${draft.description && draft.description.trim() ? '' : 'hidden'}>Los enlaces se escriben como <code>[texto](https://…)</code> o pegando la URL.</p>
         <div class="field field-location" data-location-field>
           ${fieldLabel('map-pin', 'Ubicación', { optional: true })}
           <div class="input-with-icon">
@@ -682,11 +732,15 @@ function renderTaskSheet(sheet, index) {
           ${fieldLabel('flag', 'Prioridad')}
           <div class="priority-segments" role="radiogroup" aria-label="Prioridad">${priorityOptions('set-task-priority', draft.priority)}</div>
         </div>
+        <div class="field field-state">
+          ${fieldLabel('status-active', 'Estado')}
+          <div class="option-row state-options" role="radiogroup" aria-label="Estado de la tarea">${stateOptions('set-task-state', selectedState)}</div>
+        </div>
         <div class="field field-date">
           ${fieldLabel('calendar', 'Fecha', { optional: true })}
           <div class="date-row">
             <span class="date-text ${draft.dueDate ? '' : 'muted'}">${icon('calendar', 'tiny')}${escapeHtml(dateText)}</span>
-            ${draft.dueDate ? `<button type="button" class="icon-button small" data-action="clear-task-date" aria-label="Quitar Fecha">${icon('close', 'tiny')}</button>` : ''}
+            <button type="button" class="icon-button small clear-date" data-action="clear-task-date" aria-label="Quitar Fecha" ${draft.dueDate ? '' : 'hidden'}>${icon('close', 'tiny')}</button>
             <input class="date-input" type="date" name="dueDate" value="${escapeHtml(draft.dueDate || '')}" aria-label="Elegir Fecha">
           </div>
         </div>
@@ -703,10 +757,10 @@ function renderTaskSheet(sheet, index) {
           ${fieldLabel('lock', 'Depende De', { optional: true })}
           <button type="button" class="selector-row" data-action="open-task-dependency">
             <span class="selector-icon">${icon('lock', 'small-icon')}</span>
-            <span class="selector-main"><span class="selector-value">${escapeHtml(dependency ? `«${dependency.title}»` : 'Sin Dependencia')}</span>${dependency ? `<span class="selector-sub">${escapeHtml(projectPathFor(dependency.projectId))}</span>` : ''}</span>
+            <span class="selector-main"><span class="selector-value">${escapeHtml(dependencyLabel)}</span>${dependencySub ? `<span class="selector-sub">${escapeHtml(dependencySub)}</span>` : ''}</span>
             ${icon('chevron-right', 'chevron muted')}
           </button>
-          <p class="help">La tarea queda bloqueada hasta que completes la elegida. Puede ser de cualquier proyecto o lista.</p>
+          <p class="help">La tarea queda bloqueada hasta completar otra tarea, un proyecto (Terminado) o una lista (todos sus ítems hechos).</p>
         </div>
       </div>
     </div>
@@ -988,16 +1042,32 @@ function projectPathFor(projectId) {
   return names.join(' › ') || 'Proyecto';
 }
 
+function listPathFor(listId) {
+  const index = new Map(data.lists.map((list) => [list.id, list]));
+  const names = [];
+  const visited = new Set();
+  let current = index.get(listId) || null;
+  while (current && !visited.has(current.id)) {
+    visited.add(current.id);
+    names.unshift(current.title);
+    current = current.parentId ? index.get(current.parentId) || null : null;
+  }
+  return names.join(' › ') || 'Lista';
+}
+
 function dependencyResultsHtml(sheet) {
-  // La dependencia es transversal: cualquier tarea de cualquier proyecto o
-  // lista puede bloquear a otra, siempre que no se forme un ciclo. El orden
-  // sigue el árbol de proyectos, no el alfabeto de los caminos.
+  // La dependencia es transversal: cualquier tarea, proyecto o lista puede
+  // bloquear a una tarea, siempre que la tarea no se dependa de sí misma ni
+  // se forme un ciclo entre tareas. El orden sigue el árbol de proyectos.
   const query = String(sheet.query || '').trim();
   const needle = foldText(query);
+  const currentKind = sheet.currentKind || (sheet.currentId ? 'task' : null);
   const projectOrder = new Map(
     flattenProjects(data.projects).map((row, index) => [row.project.id, index]),
   );
-  const options = data.tasks
+  const matches = (...values) => !needle || values.some((value) => foldText(value).includes(needle));
+
+  const taskOptions = data.tasks
     .filter((task) => task.id !== sheet.taskId)
     .filter((task) => !sheet.taskId || !wouldCreateTaskCycle(sheet.taskId, task.id, data.tasks))
     .map((task) => ({
@@ -1005,16 +1075,13 @@ function dependencyResultsHtml(sheet) {
       path: projectPathFor(task.projectId),
       order: projectOrder.get(task.projectId) ?? Number.MAX_SAFE_INTEGER,
     }))
-    .filter(
-      ({ task, path }) =>
-        !needle || foldText(task.title).includes(needle) || foldText(path).includes(needle),
-    )
+    .filter(({ task, path }) => matches(task.title, path))
     .sort((a, b) => {
       if (a.order !== b.order) return a.order - b.order;
       return a.task.title.localeCompare(b.task.title, 'es');
     });
   let lastProjectId = null;
-  const rows = options
+  const taskRows = taskOptions
     .map(({ task, path }) => {
       const divider =
         lastProjectId !== null && lastProjectId !== task.projectId
@@ -1024,27 +1091,58 @@ function dependencyResultsHtml(sheet) {
       return `${divider}<button type="button" class="picker-row" data-action="choose-task-dependency" data-id="${escapeHtml(task.id)}">
         <span class="picker-icon">${task.done ? icon('status-done', 'small-icon') : icon('check-list', 'small-icon')}</span>
         <span class="picker-main"><span class="picker-title">${highlightHtml(task.title, query)}</span><small>${highlightHtml(path, query)}</small></span>
-        ${sheet.currentId === task.id ? icon('check', 'picker-check') : ''}
+        ${currentKind === 'task' && sheet.currentId === task.id ? icon('check', 'picker-check') : ''}
       </button>`;
     })
     .join('');
-  if (rows) return rows;
+
+  const projectRows = flattenProjects(data.projects)
+    .filter(({ project }) => matches(project.title, projectPathFor(project.id)))
+    .map(
+      ({ project }) => `<button type="button" class="picker-row" data-action="choose-project-dependency" data-id="${escapeHtml(project.id)}">
+        <span class="picker-icon">${projectIconMarkup(project)}</span>
+        <span class="picker-main"><span class="picker-title">${highlightHtml(project.title, query)}</span><small>${escapeHtml(projectPathFor(project.id))} · ${project.status === 'Terminado' ? 'Terminado (ya no bloquea)' : `Estado: ${escapeHtml(project.status)}`}</small></span>
+        ${currentKind === 'project' && sheet.currentId === project.id ? icon('check', 'picker-check') : ''}
+      </button>`,
+    )
+    .join('');
+
+  const listRows = flattenLists(data.lists)
+    .filter(({ list }) => matches(list.title, listPathFor(list.id)))
+    .map(({ list }) => {
+      const progress = listProgress(list, data.lists);
+      return `<button type="button" class="picker-row" data-action="choose-list-dependency" data-id="${escapeHtml(list.id)}">
+        <span class="picker-icon">${icon('list', 'small-icon')}</span>
+        <span class="picker-main"><span class="picker-title">${highlightHtml(list.title, query)}</span><small>${escapeHtml(listPathFor(list.id))} · ${progress.total ? `${progress.done} de ${progress.total} hechos` : 'Sin ítems'}</small></span>
+        ${currentKind === 'list' && sheet.currentId === list.id ? icon('check', 'picker-check') : ''}
+      </button>`;
+    })
+    .join('');
+
+  const sections = [
+    projectRows ? `<p class="dependency-section-title">Proyectos</p>${projectRows}` : '',
+    listRows ? `<p class="dependency-section-title">Listas</p>${listRows}` : '',
+    taskRows ? `<p class="dependency-section-title">Tareas</p>${taskRows}` : '',
+  ]
+    .filter(Boolean)
+    .join('');
+  if (sections) return sections;
   return `<p class="empty-inline">${
-    query ? 'No hay tareas que coincidan con la búsqueda.' : 'No hay otras tareas disponibles.'
+    query ? 'No hay tareas, proyectos ni listas que coincidan con la búsqueda.' : 'No hay otras dependencias disponibles.'
   }</p>`;
 }
 
 function renderTaskDependencyPicker(sheet, index) {
   const body = `<label class="field picker-search-field">
       ${fieldLabel('search', 'Buscar')}
-      <input class="input picker-search" type="search" name="dependencyQuery" data-dependency-search data-autofocus value="${escapeHtml(sheet.query || '')}" placeholder="Tarea o proyecto" autocomplete="off" spellcheck="false">
+      <input class="input picker-search" type="search" name="dependencyQuery" data-dependency-search data-autofocus value="${escapeHtml(sheet.query || '')}" placeholder="Tarea, proyecto o lista" autocomplete="off" spellcheck="false">
     </label>
     <button type="button" class="picker-row" data-action="choose-task-dependency" data-id="">
       <span class="picker-icon">${icon('lock', 'small-icon')}</span>
       <span class="picker-title">Sin Dependencia</span>
       ${sheet.currentId ? '' : icon('check', 'picker-check')}
     </button>
-    <p class="help">Puede ser de cualquier proyecto o lista. No se permiten ciclos.</p>
+    <p class="help">Puede ser otra tarea, un proyecto (Terminado) o una lista (todos sus ítems hechos). No se permiten ciclos entre tareas.</p>
     <div class="dependency-results" data-dependency-results>${dependencyResultsHtml(sheet)}</div>`;
   return sheetShell(index, { title: sheet.title || 'Depende De', body });
 }
@@ -1109,6 +1207,20 @@ function priorityOptions(action, current) {
       </button>`;
     })
     .join('');
+}
+
+function stateOptions(action, current) {
+  const selectedValue = normalizeTaskState(current);
+  return TASK_STATES.map((state) => {
+    const selected = selectedValue === state.value;
+    const mark =
+      state.value === 'en_curso'
+        ? '<span class="state-option-mark state-option-progress" aria-hidden="true"></span>'
+        : state.value === 'en_pausa'
+          ? '<span class="state-option-mark state-option-pause" aria-hidden="true"><i></i><i></i></span>'
+          : '<span class="state-option-mark state-option-pending" aria-hidden="true"></span>';
+    return `<button type="button" class="option-chip state-option tone-${state.tone} ${selected ? 'is-selected' : ''}" data-action="${action}" data-value="${state.value}" aria-pressed="${selected}">${mark}${escapeHtml(state.label)}</button>`;
+  }).join('');
 }
 
 /** Rótulo de campo con el mismo ícono de línea en toda la app. */
@@ -1332,8 +1444,12 @@ function onSubmit(event) {
         projectId,
         dueDate: null,
         description: '',
+        location: '',
         priority: null,
+        state: 'pendiente',
         dependsOn: null,
+        dependsOnProject: null,
+        dependsOnList: null,
         createdAt: nowIso(),
         updatedAt: nowIso(),
       });
@@ -1383,6 +1499,13 @@ function onChange(event) {
     render({ preserveScroll: true });
     return;
   }
+  if (target.matches('[data-action="toggle-show-project-cover"]')) {
+    settings.showProjectCover = target.checked;
+    saveSettings(settings);
+    render({ preserveScroll: true });
+    if (sheets.length) renderOverlay();
+    return;
+  }
   if (target.matches('input[name="coverFile"]')) {
     const sheet = sheets[sheets.length - 1];
     const file = target.files && target.files[0];
@@ -1404,7 +1527,7 @@ function onChange(event) {
     const sheet = sheets[sheets.length - 1];
     if (sheet && sheet.type === 'task') {
       sheet.draft.dueDate = target.value || '';
-      renderOverlay();
+      updateTaskDateUi(sheet);
     }
     return;
   }
@@ -1505,7 +1628,25 @@ function onInput(event) {
     return;
   }
   sheet.draft[target.name] = target.value;
+  if (target.name === 'dueDate') {
+    updateTaskDateUi(sheet);
+    return;
+  }
   if (['title', 'description'].includes(target.name)) updateEmojiSuggestions(target);
+  if (target.name === 'description' && sheet.type === 'task') updateDescriptionPreview(target.value);
+}
+
+function updateDescriptionPreview(value) {
+  const layer = overlayRoot.querySelector('.sheet-layer:last-child');
+  if (!layer) return;
+  const preview = layer.querySelector('[data-description-preview]');
+  const hasText = Boolean(value && value.trim());
+  if (preview) {
+    preview.innerHTML = richTextHtml(value);
+    preview.hidden = !hasText;
+  }
+  const help = layer.querySelector('.description-help');
+  if (help) help.hidden = !hasText;
 }
 
 function isEditableTarget(target) {
@@ -1575,9 +1716,18 @@ function onKeyDown(event) {
     }
     if (event.key === 'Enter') {
       event.preventDefault();
-      // Enter confirma la búsqueda: baja el teclado y deja la lista de
-      // resultados a la vista. Abrir el primero sin verla era un salto a ciegas.
-      target.blur();
+      const result =
+        searchState.results[searchState.activeIndex] || searchState.results[0];
+      const element = result
+        ? mobileSearchRoot.querySelector(
+            `[data-action="search-open"][data-kind="${result.kind}"][data-id="${cssEscape(result.id)}"]`,
+          )
+        : null;
+      if (element) {
+        openSearchResult(element);
+      } else {
+        target.blur();
+      }
       return;
     }
     if (event.key === 'Escape') {
@@ -1932,11 +2082,9 @@ function handleAction(action, element, event) {
       return;
     case 'blocked-task': {
       const blocked = findTask(id);
-      const dependency = taskBlockedBy(blocked, data.tasks);
+      const dependency = taskBlocker(blocked, data.tasks, data.projects, data.lists);
       showToast(
-        dependency
-          ? `Se habilita cuando completás «${dependency.title}».`
-          : 'Esa tarea está bloqueada.',
+        dependency ? taskBlockerMessage(dependency) : 'Esa tarea está bloqueada.',
       );
       return;
     }
@@ -2031,12 +2179,26 @@ function handleAction(action, element, event) {
       return;
     case 'open-task-dependency': {
       const sheet = sheets[sheets.length - 1];
+      const draft = sheet?.draft || {};
+      let currentKind = null;
+      let currentId = null;
+      if (draft.dependsOn) {
+        currentKind = 'task';
+        currentId = draft.dependsOn;
+      } else if (draft.dependsOnProject) {
+        currentKind = 'project';
+        currentId = draft.dependsOnProject;
+      } else if (draft.dependsOnList) {
+        currentKind = 'list';
+        currentId = draft.dependsOnList;
+      }
       pushSheet({
         type: 'task-picker',
         title: 'Depende De',
         taskId: sheet?.taskId || null,
         projectId: sheet?.draft?.projectId || null,
-        currentId: sheet?.draft?.dependsOn || null,
+        currentKind,
+        currentId,
         query: '',
       });
       return;
@@ -2103,6 +2265,16 @@ function handleAction(action, element, event) {
     case 'set-task-priority':
       setDraftValue('priority', element.dataset.value || null);
       return;
+    case 'set-task-state':
+      setDraftValue('state', normalizeTaskState(element.dataset.value));
+      return;
+    case 'toggle-cover': {
+      const project = findProject(id);
+      if (!project) return;
+      toggleSet(ui.openCovers, project.id);
+      render({ preserveScroll: true });
+      return;
+    }
     case 'set-project-status-draft':
       setDraftValue('status', element.dataset.value);
       return;
@@ -2228,6 +2400,12 @@ function handleAction(action, element, event) {
     case 'choose-task-dependency':
       chooseTaskDependency(id);
       return;
+    case 'choose-project-dependency':
+      chooseProjectDependency(id);
+      return;
+    case 'choose-list-dependency':
+      chooseListDependency(id);
+      return;
     case 'pick-emoji':
       applyEmojiSuggestion(Number(element.dataset.index) || 0);
       return;
@@ -2289,7 +2467,10 @@ function openTaskSheet(taskId, fallbackProjectId = null) {
       location: task?.location || '',
       dueDate: task?.dueDate || '',
       priority: task?.priority || null,
+      state: normalizeTaskState(task?.state),
       dependsOn: task?.dependsOn || null,
+      dependsOnProject: task?.dependsOnProject || null,
+      dependsOnList: task?.dependsOnList || null,
       projectId: task?.projectId || fallbackProjectId || data.projects[0]?.id || '',
     },
     error: null,
@@ -2393,7 +2574,10 @@ function saveTaskSheet(sheet) {
   const location = normalizeLocation(draft.location);
   const dueDate = draft.dueDate ? String(draft.dueDate) : null;
   const priority = draft.priority || null;
+  const state = normalizeTaskState(draft.state);
   const dependsOn = draft.dependsOn || null;
+  const dependsOnProject = draft.dependsOnProject || null;
+  const dependsOnList = draft.dependsOnList || null;
   if (!draft.projectId || !findProject(draft.projectId)) {
     throw new DomainError('Elegí un proyecto para la tarea.');
   }
@@ -2402,6 +2586,12 @@ function saveTaskSheet(sheet) {
     if (sheet.taskId && wouldCreateTaskCycle(sheet.taskId, dependsOn, data.tasks)) {
       throw new DomainError('Una tarea no puede depender de sí misma ni crear un círculo.');
     }
+  }
+  if (dependsOnProject && !findProject(dependsOnProject)) {
+    throw new DomainError('El proyecto del que depende ya no existe.');
+  }
+  if (dependsOnList && !findList(dependsOnList)) {
+    throw new DomainError('La lista de la que depende ya no existe.');
   }
   const timestamp = nowIso();
   if (sheet.taskId) {
@@ -2412,7 +2602,10 @@ function saveTaskSheet(sheet) {
     task.location = location;
     task.dueDate = dueDate;
     task.priority = priority;
+    task.state = state;
     task.dependsOn = dependsOn;
+    task.dependsOnProject = dependsOnProject;
+    task.dependsOnList = dependsOnList;
     task.projectId = draft.projectId;
     task.updatedAt = timestamp;
     persist();
@@ -2430,7 +2623,10 @@ function saveTaskSheet(sheet) {
     description,
     location,
     priority,
+    state,
     dependsOn,
+    dependsOnProject,
+    dependsOnList,
     createdAt: timestamp,
     updatedAt: timestamp,
   });
@@ -2580,9 +2776,9 @@ function saveItemSheet(sheet) {
 function toggleTask(taskId) {
   const task = findTask(taskId);
   if (!task) return;
-  const blockedBy = taskBlockedBy(task, data.tasks);
+  const blockedBy = taskBlockedBy(task, data.tasks, data.projects, data.lists);
   if (blockedBy) {
-    showToast(`Se habilita cuando completás «${blockedBy.title}».`);
+    showToast(taskBlockerMessage(blockedBy));
     return;
   }
   const done = !task.done;
@@ -2748,16 +2944,38 @@ function chooseList(listId) {
   renderOverlay();
 }
 
+function applyTaskDependency(parent, fields) {
+  if (!parent || parent.type !== 'task' || !parent.draft) return;
+  parent.draft.dependsOn = fields.dependsOn || null;
+  parent.draft.dependsOnProject = fields.dependsOnProject || null;
+  parent.draft.dependsOnList = fields.dependsOnList || null;
+  parent.error = null;
+}
+
 function chooseTaskDependency(taskId) {
   const picker = sheets[sheets.length - 1];
   if (!picker || picker.type !== 'task-picker') return;
-  if (taskId && findTask(taskId)?.id === picker.taskId) return;
+  if (taskId && (!findTask(taskId) || findTask(taskId).id === picker.taskId)) return;
   sheets.pop();
-  const parent = sheets[sheets.length - 1];
-  if (parent && parent.type === 'task' && parent.draft) {
-    parent.draft.dependsOn = taskId || null;
-    parent.error = null;
-  }
+  applyTaskDependency(sheets[sheets.length - 1], { dependsOn: taskId });
+  renderOverlay();
+}
+
+function chooseProjectDependency(projectId) {
+  const picker = sheets[sheets.length - 1];
+  if (!picker || picker.type !== 'task-picker') return;
+  if (projectId && !findProject(projectId)) return;
+  sheets.pop();
+  applyTaskDependency(sheets[sheets.length - 1], { dependsOnProject: projectId });
+  renderOverlay();
+}
+
+function chooseListDependency(listId) {
+  const picker = sheets[sheets.length - 1];
+  if (!picker || picker.type !== 'task-picker') return;
+  if (listId && !findList(listId)) return;
+  sheets.pop();
+  applyTaskDependency(sheets[sheets.length - 1], { dependsOnList: listId });
   renderOverlay();
 }
 
@@ -2928,6 +3146,7 @@ function normalizeSettings(raw) {
   if (['light', 'dark', 'system'].includes(raw.theme)) merged.theme = raw.theme;
   merged.showDoneTasks = Boolean(raw.showDoneTasks);
   merged.showDoneListItems = Boolean(raw.showDoneListItems);
+  merged.showProjectCover = raw.showProjectCover !== false;
   const filter = raw.filter && typeof raw.filter === 'object' ? raw.filter : {};
   if (Array.isArray(filter.statuses)) {
     merged.filter.statuses = filter.statuses.filter((status) =>
@@ -2946,6 +3165,7 @@ function cloneSettings(source) {
     theme: source.theme,
     showDoneTasks: source.showDoneTasks,
     showDoneListItems: source.showDoneListItems,
+    showProjectCover: source.showProjectCover !== false,
     filter: {
       statuses: [...source.filter.statuses],
       priorities: [...source.filter.priorities],
@@ -3043,7 +3263,16 @@ function normalizeData(raw) {
     lists: Array.isArray(source.lists) ? source.lists : [],
     trash: pruneTrash(source.trash),
   };
-  clearMissingTaskDependencies(normalized.tasks);
+  normalized.tasks.forEach((task) => {
+    if (!task || typeof task !== 'object') return;
+    task.state = normalizeTaskState(task.state);
+    task.description = task.description || '';
+    task.location = task.location || '';
+    task.dependsOn = task.dependsOn || null;
+    task.dependsOnProject = task.dependsOnProject || null;
+    task.dependsOnList = task.dependsOnList || null;
+  });
+  clearMissingTaskDependencies(normalized.tasks, normalized.projects, normalized.lists);
   return normalized;
 }
 
@@ -3066,9 +3295,7 @@ function moveTaskToTrash(taskId) {
   if (!task) return;
   pushTrash('task', task.title, { task: cloneValue(task) });
   data.tasks = data.tasks.filter((candidate) => candidate.id !== taskId);
-  data.tasks.forEach((candidate) => {
-    if (candidate.dependsOn === taskId) candidate.dependsOn = null;
-  });
+  clearMissingTaskDependencies(data.tasks, data.projects, data.lists);
   ui.selectedTasks.delete(taskId);
 }
 
@@ -3095,7 +3322,7 @@ function moveProjectToTrash(projectId) {
       list.updatedAt = nowIso();
     }
   });
-  clearMissingTaskDependencies(data.tasks);
+  clearMissingTaskDependencies(data.tasks, data.projects, data.lists);
   tasks.forEach((task) => ui.selectedTasks.delete(task.id));
 }
 
@@ -3106,6 +3333,7 @@ function moveListToTrash(listId) {
   const lists = data.lists.filter((candidate) => ids.has(candidate.id));
   pushTrash('list', list.title, { rootId: list.id, lists: cloneValue(lists) });
   data.lists = data.lists.filter((candidate) => !ids.has(candidate.id));
+  clearMissingTaskDependencies(data.tasks, data.projects, data.lists);
 }
 
 function moveItemToTrash(itemId) {
@@ -3147,6 +3375,11 @@ function restoreTaskEntry(entry) {
   const used = allUsedIds();
   if (used.has(task.id)) task.id = newId();
   task.dependsOn = task.dependsOn && findTask(task.dependsOn) ? task.dependsOn : null;
+  task.dependsOnProject =
+    task.dependsOnProject && findProject(task.dependsOnProject) ? task.dependsOnProject : null;
+  task.dependsOnList =
+    task.dependsOnList && findList(task.dependsOnList) ? task.dependsOnList : null;
+  task.state = normalizeTaskState(task.state);
   task.description = task.description || '';
   task.location = task.location || '';
   task.dueDate = task.dueDate || null;
@@ -3193,6 +3426,15 @@ function restoreProjectEntry(entry) {
     task.dependsOn = task.dependsOn
       ? taskMap.get(task.dependsOn) || (findTask(task.dependsOn) ? task.dependsOn : null)
       : null;
+    task.dependsOnProject = task.dependsOnProject
+      ? projectMap.get(task.dependsOnProject) ||
+        (findProject(task.dependsOnProject) ? task.dependsOnProject : null)
+      : null;
+    task.dependsOnList =
+      task.dependsOnList && findList(task.dependsOnList) ? task.dependsOnList : null;
+    task.state = normalizeTaskState(task.state);
+    task.description = task.description || '';
+    task.location = task.location || '';
   });
 
   data.projects.push(...restoredProjects);
@@ -3205,7 +3447,7 @@ function restoreProjectEntry(entry) {
       list.updatedAt = nowIso();
     }
   });
-  clearMissingTaskDependencies(data.tasks);
+  clearMissingTaskDependencies(data.tasks, data.projects, data.lists);
 }
 
 function restoreListEntry(entry) {
@@ -3236,6 +3478,7 @@ function restoreListEntry(entry) {
       : null;
   });
   data.lists.push(...restoredLists);
+  clearMissingTaskDependencies(data.tasks, data.projects, data.lists);
 }
 
 function restoreItemEntry(entry) {
@@ -3347,7 +3590,11 @@ function pasteTasks() {
     ...cloneValue(task),
     id: idMap.get(task.id),
     projectId: targetProjectId,
+    state: normalizeTaskState(task.state),
     dependsOn: task.dependsOn && idMap.has(task.dependsOn) ? idMap.get(task.dependsOn) : null,
+    dependsOnProject:
+      task.dependsOnProject && findProject(task.dependsOnProject) ? task.dependsOnProject : null,
+    dependsOnList: task.dependsOnList && findList(task.dependsOnList) ? task.dependsOnList : null,
     createdAt: timestamp,
     updatedAt: timestamp,
   }));
@@ -3375,7 +3622,25 @@ function setDraftValue(field, value) {
   if (!sheet || !sheet.draft) return;
   sheet.draft[field] = value;
   if (sheet.error) sheet.error = null;
+  if (sheet.type === 'task' && field === 'dueDate') {
+    updateTaskDateUi(sheet);
+    return;
+  }
   renderOverlay();
+}
+
+/** Actualiza la fecha visible sin destruir el input nativo (si no, el selector se cierra). */
+function updateTaskDateUi(sheet) {
+  const layer = overlayRoot.querySelector('.sheet-layer:last-child');
+  if (!layer) return;
+  const date = sheet.draft?.dueDate || '';
+  const text = layer.querySelector('.date-text');
+  if (text) {
+    text.innerHTML = `${icon('calendar', 'tiny')}${escapeHtml(date ? formatLongDate(date) : 'Sin Fecha')}`;
+    text.classList.toggle('muted', !date);
+  }
+  const clear = layer.querySelector('.clear-date');
+  if (clear) clear.hidden = !date;
 }
 
 function updateIconSelection() {

@@ -18,6 +18,7 @@ import ar.matias.listmaster.domain.model.MAX_TRASH_ENTRIES
 import ar.matias.listmaster.domain.model.TRASH_RETENTION_DAYS
 import ar.matias.listmaster.domain.model.Task
 import ar.matias.listmaster.domain.model.TaskList
+import ar.matias.listmaster.domain.model.TaskState
 import ar.matias.listmaster.domain.model.TrashEntry
 import ar.matias.listmaster.domain.model.TrashKind
 import java.time.Instant
@@ -45,20 +46,32 @@ class ListMasterRepository(
         trashDao.observeAll(),
     ) { projects, tasks, lists, items, trash ->
         val itemsByList = items.groupBy { it.listId }
+        val domainProjects = projects.mapNotNull { it.toDomain() }
+        val domainLists = lists.map { it.toDomain(itemsByList[it.id].orEmpty()) }
         AppData(
-            projects = projects.mapNotNull { it.toDomain() },
-            tasks = TaskDependencies.clearMissing(tasks.map { it.toDomain() }),
-            lists = lists.map { it.toDomain(itemsByList[it.id].orEmpty()) },
+            projects = domainProjects,
+            tasks = TaskDependencies.clearMissing(
+                tasks.map { it.toDomain() },
+                domainProjects,
+                domainLists,
+            ),
+            lists = domainLists,
             trash = trash.map { it.toDomain() },
         )
     }
 
     suspend fun snapshot(): AppData {
         val itemsByList = itemDao.getAll().groupBy { it.listId }
+        val projects = projectDao.getAll().mapNotNull { it.toDomain() }
+        val lists = listDao.getAll().map { it.toDomain(itemsByList[it.id].orEmpty()) }
         return AppData(
-            projects = projectDao.getAll().mapNotNull { it.toDomain() },
-            tasks = TaskDependencies.clearMissing(taskDao.getAll().map { it.toDomain() }),
-            lists = listDao.getAll().map { it.toDomain(itemsByList[it.id].orEmpty()) },
+            projects = projects,
+            tasks = TaskDependencies.clearMissing(
+                taskDao.getAll().map { it.toDomain() },
+                projects,
+                lists,
+            ),
+            lists = lists,
             trash = trashDao.getAll().map { it.toDomain() },
         )
     }
@@ -179,6 +192,8 @@ class ListMasterRepository(
         // El borrado en cascada se lleva las tareas del proyecto: las
         // dependencias de tareas de otros proyectos quedarían apuntando a la nada.
         taskDao.clearOrphanDependencies()
+        taskDao.clearOrphanProjectDependencies()
+        taskDao.clearOrphanListDependencies()
     }
 
     // Tareas
@@ -191,13 +206,28 @@ class ListMasterRepository(
         priority: Priority? = null,
         location: String = "",
         dependsOn: String? = null,
+        state: TaskState = TaskState.PENDING,
+        dependsOnProject: String? = null,
+        dependsOnList: String? = null,
     ): String {
         val clean = Validation.title(title)
         val cleanDescription = Validation.description(description)
         val cleanLocation = Validation.location(location)
         require(projectDao.getById(projectId) != null) { "El proyecto ya no existe." }
-        require(dependsOn == null || taskDao.getById(dependsOn) != null) {
-            "La tarea de la que depende ya no existe."
+        if (dependsOn != null) {
+            require(taskDao.getById(dependsOn) != null) {
+                "La tarea de la que depende ya no existe."
+            }
+        }
+        if (dependsOnProject != null) {
+            require(projectDao.getById(dependsOnProject) != null) {
+                "El proyecto del que depende ya no existe."
+            }
+        }
+        if (dependsOnList != null) {
+            require(listDao.getById(dependsOnList) != null) {
+                "La lista de la que depende ya no existe."
+            }
         }
         val timestamp = now()
         val id = UUID.randomUUID().toString()
@@ -214,6 +244,9 @@ class ListMasterRepository(
                 priority = priority,
                 location = cleanLocation,
                 dependsOn = dependsOn,
+                state = state,
+                dependsOnProject = dependsOnProject,
+                dependsOnList = dependsOnList,
             ).toEntity(),
         )
         return id
@@ -222,12 +255,17 @@ class ListMasterRepository(
     suspend fun setTaskDone(id: String, done: Boolean) {
         val existing = taskDao.getById(id) ?: return
         if (done) {
-            val tasks = taskDao.getAll().map { it.toDomain() }
-            val blocking = TaskDependencies.blockedBy(existing.toDomain(), tasks)
+            val projects = projectDao.getAll().mapNotNull { it.toDomain() }
+            val itemsByList = itemDao.getAll().groupBy { it.listId }
+            val lists = listDao.getAll().map { it.toDomain(itemsByList[it.id].orEmpty()) }
+            val blocking = TaskDependencies.blockedBy(
+                existing.toDomain(),
+                taskDao.getAll().map { it.toDomain() },
+                projects,
+                lists,
+            )
             if (blocking != null) {
-                throw IllegalArgumentException(
-                    "Se habilita cuando completás «${blocking.title}».",
-                )
+                throw IllegalArgumentException(blocking.message())
             }
         }
         taskDao.setDone(id, done, now().toString())
@@ -242,6 +280,9 @@ class ListMasterRepository(
         newProjectId: String? = null,
         location: String = "",
         dependsOn: String? = null,
+        state: TaskState = TaskState.PENDING,
+        dependsOnProject: String? = null,
+        dependsOnList: String? = null,
     ) {
         val existing = taskDao.getById(id) ?: throw IllegalArgumentException("La tarea ya no existe.")
         if (newProjectId != null && newProjectId != existing.projectId) {
@@ -256,6 +297,16 @@ class ListMasterRepository(
                 "Una tarea no puede depender de sí misma ni crear un círculo."
             }
         }
+        if (dependsOnProject != null) {
+            require(projectDao.getById(dependsOnProject) != null) {
+                "El proyecto del que depende ya no existe."
+            }
+        }
+        if (dependsOnList != null) {
+            require(listDao.getById(dependsOnList) != null) {
+                "La lista de la que depende ya no existe."
+            }
+        }
         val clean = Validation.title(title)
         val cleanDescription = Validation.description(description)
         val cleanLocation = Validation.location(location)
@@ -268,6 +319,9 @@ class ListMasterRepository(
                 projectId = newProjectId ?: existing.projectId,
                 location = cleanLocation.ifEmpty { null },
                 dependsOn = dependsOn,
+                state = state.storedValue,
+                dependsOnProject = dependsOnProject,
+                dependsOnList = dependsOnList,
                 updatedAt = now().toString(),
             ),
         )
@@ -410,6 +464,7 @@ class ListMasterRepository(
         val saved = lists.filter { it.id in ids }
         pushTrash(TrashKind.LIST, list.title, TrashCodec.list(id, saved))
         listDao.delete(id)
+        taskDao.clearOrphanListDependencies()
     }
 
     // Ítems de lista
@@ -524,10 +579,14 @@ class ListMasterRepository(
         val used = usedIds()
         val id = nextTrashTaskId(saved.id, used)
         val dependsOn = saved.dependsOn?.takeIf { taskDao.getById(it) != null }
+        val dependsOnProject = saved.dependsOnProject?.takeIf { projectDao.getById(it) != null }
+        val dependsOnList = saved.dependsOnList?.takeIf { listDao.getById(it) != null }
         taskDao.upsert(
             saved.copy(
                 id = id,
                 dependsOn = dependsOn,
+                dependsOnProject = dependsOnProject,
+                dependsOnList = dependsOnList,
                 description = saved.description.ifEmpty { "" },
             ).toEntity(),
         )
@@ -568,10 +627,16 @@ class ListMasterRepository(
             val dependsOn = task.dependsOn?.let { dependency ->
                 taskIds[dependency] ?: dependency.takeIf { taskDao.getById(it) != null }
             }
+            val dependsOnProject = task.dependsOnProject?.let { dependency ->
+                ids[dependency] ?: dependency.takeIf { projectDao.getById(it) != null }
+            }
+            val dependsOnList = task.dependsOnList?.takeIf { listDao.getById(it) != null }
             task.copy(
                 id = taskIds.getValue(task.id),
                 projectId = targetProjectId,
                 dependsOn = dependsOn,
+                dependsOnProject = dependsOnProject,
+                dependsOnList = dependsOnList,
             )
         }
         taskDao.insertAll(restoredTasks.map { it.toEntity() })
@@ -585,6 +650,8 @@ class ListMasterRepository(
             }
         }
         taskDao.clearOrphanDependencies()
+        taskDao.clearOrphanProjectDependencies()
+        taskDao.clearOrphanListDependencies()
     }
 
     private suspend fun restoreList(payload: String) {
@@ -656,7 +723,10 @@ class ListMasterRepository(
                 ProjectTree.depthOf(it.id, data.projects).coerceAtLeast(0)
             }
             projectDao.insertAll(orderedProjects.map { it.toEntity() })
-            taskDao.insertAll(TaskDependencies.clearMissing(data.tasks).map { it.toEntity() })
+            taskDao.insertAll(
+                TaskDependencies.clearMissing(data.tasks, data.projects, data.lists)
+                    .map { it.toEntity() },
+            )
 
             val orderedLists = data.lists.sortedBy {
                 ListTree.depthOf(it.id, data.lists).coerceAtLeast(0)

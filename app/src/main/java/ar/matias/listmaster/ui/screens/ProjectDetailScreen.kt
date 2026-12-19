@@ -2,6 +2,7 @@ package ar.matias.listmaster.ui.screens
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,6 +42,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
@@ -49,13 +52,16 @@ import ar.matias.listmaster.R
 import ar.matias.listmaster.domain.ProgressCalculator
 import ar.matias.listmaster.domain.ProjectProgress
 import ar.matias.listmaster.domain.ProjectTree
+import ar.matias.listmaster.domain.TaskBlocker
 import ar.matias.listmaster.domain.TaskDependencies
 import ar.matias.listmaster.domain.model.MAX_SUBPROJECT_DEPTH
 import ar.matias.listmaster.domain.model.Priority
 import ar.matias.listmaster.domain.model.Project
 import ar.matias.listmaster.domain.model.ProjectStatus
 import ar.matias.listmaster.domain.model.Task
+import ar.matias.listmaster.domain.model.TaskList
 import ar.matias.listmaster.domain.model.TaskOrder
+import ar.matias.listmaster.domain.model.TaskState
 import ar.matias.listmaster.ui.components.CenteredEmpty
 import ar.matias.listmaster.ui.components.rememberCompletionReveal
 import ar.matias.listmaster.ui.components.DetailHeader
@@ -64,6 +70,7 @@ import ar.matias.listmaster.ui.components.NoticeCard
 import ar.matias.listmaster.ui.components.NoticeTone
 import ar.matias.listmaster.ui.components.ProgressPill
 import ar.matias.listmaster.ui.components.ProjectCoverImage
+import ar.matias.listmaster.ui.components.RichText
 import ar.matias.listmaster.ui.components.StatusChip
 import ar.matias.listmaster.ui.components.NoPriorityChip
 import ar.matias.listmaster.ui.components.PriorityChip
@@ -92,8 +99,8 @@ internal sealed interface DetailRow {
     data class TaskItem(
         val task: Task,
         val owner: Project,
-        /** Tarea que todavía bloquea a esta, si la hay. */
-        val blockedBy: Task? = null,
+        /** Lo que todavía bloquea a esta tarea (otra tarea, proyecto o lista). */
+        val blockedBy: TaskBlocker? = null,
         override val depth: Int,
         override val isLast: Boolean,
         override val ancestorContinues: List<Boolean>,
@@ -124,10 +131,12 @@ fun ProjectDetailScreen(
     showDoneTasks: Boolean,
     onShowDoneTasksChange: (Boolean) -> Unit,
     onToggleTask: (Task) -> Unit,
-    onCreateTask: (String, String, LocalDate?, String, Priority?, String, String?) -> Unit,
-    onUpdateTask: (String, String, LocalDate?, String, Priority?, String, String, String?) -> Unit,
+    onCreateTask: (String, String, LocalDate?, String, Priority?, String, String?, TaskState, String?, String?) -> Unit,
+    onUpdateTask: (String, String, LocalDate?, String, Priority?, String, String, String?, TaskState, String?, String?) -> Unit,
     onDeleteTask: (String) -> Unit,
     modifier: Modifier = Modifier,
+    lists: List<TaskList> = emptyList(),
+    showProjectCover: Boolean = true,
     focusTaskId: String? = null,
 ) {
     val project = projects.firstOrNull { it.id == projectId }
@@ -137,6 +146,8 @@ fun ProjectDetailScreen(
     var deleteOpen by remember { mutableStateOf(false) }
     var taskEditor by remember { mutableStateOf<TaskEditor?>(null) }
     var focusHandled by rememberSaveable(focusTaskId) { mutableStateOf(false) }
+    // Si la preferencia pide que la portada no se abra sola, queda este botón.
+    var coverRevealed by rememberSaveable(projectId) { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
 
     // Al llegar desde la búsqueda se abre la tarea pedida una sola vez.
@@ -174,13 +185,14 @@ fun ProjectDetailScreen(
 
     val progress = ProgressCalculator.calculate(project.id, projects, tasks)
     val completionReveal = rememberCompletionReveal()
-    val rows = remember(project.id, projects, tasks, showDoneTasks, completionReveal.ids) {
+    val rows = remember(project.id, projects, tasks, lists, showDoneTasks, completionReveal.ids) {
         buildDetailRows(
             project,
             projects,
             tasks,
             showDoneTasks,
             extraVisibleIds = completionReveal.ids,
+            lists = lists,
         )
     }
     val doneCount = progress.done
@@ -254,7 +266,7 @@ fun ProjectDetailScreen(
                 }
             }
 
-            if (project.cover != null) {
+            if (project.cover != null && (showProjectCover || coverRevealed)) {
                 item(key = "cover") {
                     ProjectCoverImage(
                         cover = project.cover,
@@ -267,6 +279,32 @@ fun ProjectDetailScreen(
                             .height(180.dp),
                         shape = RoundedCornerShape(18.dp),
                     )
+                }
+            } else if (project.cover != null) {
+                item(key = "cover-reveal") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                            .clickable { coverRevealed = true }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_star),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = stringResource(R.string.project_cover_reveal),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             }
 
@@ -290,17 +328,20 @@ fun ProjectDetailScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = project.description.ifBlank {
-                            stringResource(R.string.project_objective_empty)
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (project.description.isBlank()) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                    )
+                    if (project.description.isBlank()) {
+                        Text(
+                            text = stringResource(R.string.project_objective_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        RichText(
+                            text = project.description,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            onPlainClick = { onEdit(project.id) },
+                        )
+                    }
                 }
             }
 
@@ -565,10 +606,11 @@ fun ProjectDetailScreen(
         TaskFormSheet(
             task = editor.task,
             projects = projects,
+            lists = lists,
             tasks = tasks,
             initialProjectId = editor.projectId,
             onDismiss = { taskEditor = null },
-            onSave = { title, dueDate, description, priority, targetProjectId, location, dependsOn ->
+            onSave = { title, dueDate, description, priority, targetProjectId, location, dependsOn, state, dependsOnProject, dependsOnList ->
                 if (editor.task == null) {
                     onCreateTask(
                         targetProjectId,
@@ -578,6 +620,9 @@ fun ProjectDetailScreen(
                         priority,
                         location,
                         dependsOn,
+                        state,
+                        dependsOnProject,
+                        dependsOnList,
                     )
                 } else {
                     onUpdateTask(
@@ -589,6 +634,9 @@ fun ProjectDetailScreen(
                         targetProjectId,
                         location,
                         dependsOn,
+                        state,
+                        dependsOnProject,
+                        dependsOnList,
                     )
                 }
                 taskEditor = null
@@ -615,6 +663,7 @@ internal fun buildDetailRows(
     tasks: List<Task>,
     showDone: Boolean = true,
     extraVisibleIds: Set<String> = emptySet(),
+    lists: List<TaskList> = emptyList(),
 ): List<DetailRow> {
     val tasksByProject = tasks.groupBy { it.projectId }
     val childrenByParent = projects.groupBy { it.parentId }
@@ -639,7 +688,7 @@ internal fun buildDetailRows(
                     DetailRow.TaskItem(
                         task = item,
                         owner = project,
-                        blockedBy = TaskDependencies.blockedBy(item, tasks),
+                        blockedBy = TaskDependencies.blockedBy(item, tasks, projects, lists),
                         depth = depth,
                         isLast = isLast,
                         ancestorContinues = ancestorContinues,

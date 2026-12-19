@@ -10,6 +10,7 @@ import ar.matias.listmaster.domain.model.Priority
 import ar.matias.listmaster.domain.model.Project
 import ar.matias.listmaster.domain.model.ProjectStatus
 import ar.matias.listmaster.domain.model.Task
+import ar.matias.listmaster.domain.model.TaskState
 import ar.matias.listmaster.domain.model.TaskList
 import ar.matias.listmaster.domain.model.TrashEntry
 import ar.matias.listmaster.domain.model.TrashKind
@@ -57,6 +58,9 @@ fun TaskEntity.toDomain(): Task = Task(
     priority = priority?.let(Priority::fromStored),
     location = location.orEmpty(),
     dependsOn = dependsOn,
+    state = TaskState.fromStored(state) ?: TaskState.PENDING,
+    dependsOnProject = dependsOnProject,
+    dependsOnList = dependsOnList,
 )
 
 fun Task.toEntity(): TaskEntity = TaskEntity(
@@ -71,6 +75,9 @@ fun Task.toEntity(): TaskEntity = TaskEntity(
     priority = priority?.storedValue,
     location = location.ifEmpty { null },
     dependsOn = dependsOn,
+    state = state.storedValue,
+    dependsOnProject = dependsOnProject,
+    dependsOnList = dependsOnList,
 )
 
 fun ListEntity.toDomain(items: List<ListItemEntity>): TaskList = TaskList(

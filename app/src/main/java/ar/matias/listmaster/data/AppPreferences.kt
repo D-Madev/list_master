@@ -48,6 +48,12 @@ class AppPreferences(context: Context) : PreferenciasSync {
     /** Si los ítems tildados se ven dentro de las listas. Por defecto, ocultos, igual que en los proyectos. */
     val showDoneListItems: StateFlow<Boolean> = _showDoneListItems.asStateFlow()
 
+    private val _showProjectCover =
+        MutableStateFlow(preferences.getBoolean(KEY_SHOW_PROJECT_COVER, true))
+
+    /** Si la portada se ve al abrir un proyecto. Por defecto, visible. */
+    val showProjectCover: StateFlow<Boolean> = _showProjectCover.asStateFlow()
+
     private val _projectFilter = MutableStateFlow(loadProjectFilter())
     val projectFilter: StateFlow<ProjectFilter> = _projectFilter.asStateFlow()
 
@@ -64,6 +70,11 @@ class AppPreferences(context: Context) : PreferenciasSync {
     fun setShowDoneListItems(show: Boolean) {
         preferences.edit().putBoolean(KEY_SHOW_DONE_LIST_ITEMS, show).apply()
         _showDoneListItems.value = show
+    }
+
+    fun setShowProjectCover(show: Boolean) {
+        preferences.edit().putBoolean(KEY_SHOW_PROJECT_COVER, show).apply()
+        _showProjectCover.value = show
     }
 
     fun setProjectFilter(filter: ProjectFilter) {
@@ -110,8 +121,11 @@ class AppPreferences(context: Context) : PreferenciasSync {
         for (clave in CLAVES_SYNC) {
             if (!preferences.contains(clave)) continue
             when (clave) {
-                KEY_SHOW_DONE, KEY_SHOW_DONE_LIST_ITEMS ->
-                    salida[clave] = preferences.getBoolean(clave, false).toString()
+                KEY_SHOW_DONE, KEY_SHOW_DONE_LIST_ITEMS, KEY_SHOW_PROJECT_COVER ->
+                    salida[clave] = preferences.getBoolean(
+                        clave,
+                        clave == KEY_SHOW_PROJECT_COVER,
+                    ).toString()
                 else -> preferences.getStringSet(clave, null)?.let {
                     salida[clave] = gson.toJson(it.sorted())
                 }
@@ -124,6 +138,7 @@ class AppPreferences(context: Context) : PreferenciasSync {
         when (clave) {
             KEY_SHOW_DONE -> setShowDoneTasks(valor.toBoolean())
             KEY_SHOW_DONE_LIST_ITEMS -> setShowDoneListItems(valor.toBoolean())
+            KEY_SHOW_PROJECT_COVER -> setShowProjectCover(valor.toBoolean())
             KEY_FILTER_STATUSES, KEY_FILTER_PRIORITIES -> {
                 val conjunto = runCatching {
                     gson.fromJson<List<String>>(valor, object : TypeToken<List<String>>() {}.type)
@@ -174,7 +189,8 @@ class AppPreferences(context: Context) : PreferenciasSync {
 
         private val gson = Gson()
         private val CLAVES_SYNC = listOf(
-            "show_done_tasks", "show_done_list_items", "filter_statuses", "filter_priorities",
+            "show_done_tasks", "show_done_list_items", "show_project_cover",
+            "filter_statuses", "filter_priorities",
         )
         private const val KEY_SYNC_ACTIVA = "sync_activa"
         private const val KEY_SYNC_URL = "sync_url"
@@ -185,6 +201,7 @@ class AppPreferences(context: Context) : PreferenciasSync {
         const val KEY_THEME = "theme_mode"
         const val KEY_SHOW_DONE = "show_done_tasks"
         const val KEY_SHOW_DONE_LIST_ITEMS = "show_done_list_items"
+        const val KEY_SHOW_PROJECT_COVER = "show_project_cover"
         const val KEY_FILTER_STATUSES = "filter_statuses"
         const val KEY_FILTER_PRIORITIES = "filter_priorities"
         const val NO_PRIORITY = "_ninguna"

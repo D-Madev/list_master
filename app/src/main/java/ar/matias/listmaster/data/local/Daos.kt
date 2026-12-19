@@ -59,6 +59,12 @@ interface TaskDao {
     @Query("UPDATE tasks SET depends_on = NULL WHERE depends_on NOT IN (SELECT id FROM tasks)")
     suspend fun clearOrphanDependencies()
 
+    @Query("UPDATE tasks SET depends_on_project = NULL WHERE depends_on_project NOT IN (SELECT id FROM projects)")
+    suspend fun clearOrphanProjectDependencies()
+
+    @Query("UPDATE tasks SET depends_on_list = NULL WHERE depends_on_list NOT IN (SELECT id FROM lists)")
+    suspend fun clearOrphanListDependencies()
+
     @Query("DELETE FROM tasks WHERE id = :id")
     suspend fun delete(id: String)
 
