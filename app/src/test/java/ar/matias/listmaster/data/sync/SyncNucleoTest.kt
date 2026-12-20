@@ -106,6 +106,22 @@ class SyncNucleoTest {
     }
 
     @Test
+    fun `entrante que no es mas nuevo y difiere de lo subido no pisa la edicion`() {
+        val local = proyecto(titulo = "con estado", t = t1)
+        val subida = listOf(local)
+        val subidos = mapOf(local.clave to SyncNucleo.hash(local))
+        // El servidor devolvió la fila sin lo que no conoce, con la misma fecha.
+        val recortada = proyecto(titulo = "sin estado", t = t1)
+        assertTrue(SyncNucleo.aceptarEntrantes(listOf(recortada), mapa(local), emptyMap(), subidos, subida).isEmpty())
+        // Una fila más vieja (la rechazó) tampoco.
+        val vieja = proyecto(titulo = "vieja", t = t0)
+        assertTrue(SyncNucleo.aceptarEntrantes(listOf(vieja), mapa(local), emptyMap(), subidos, subida).isEmpty())
+        // Una realmente más nueva sí gana.
+        val nueva = proyecto(titulo = "nueva", t = "2026-12-10T13:00:00Z")
+        assertEquals(listOf(nueva), SyncNucleo.aceptarEntrantes(listOf(nueva), mapa(local), emptyMap(), subidos, subida))
+    }
+
+    @Test
     fun `entrante sobre un borrado local no avisado se omite, y si se aviso se acepta`() {
         val borrada = proyecto()
         val entrante = proyecto(titulo = "B", t = t1)

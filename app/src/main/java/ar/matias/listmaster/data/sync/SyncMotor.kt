@@ -25,7 +25,7 @@ class SyncMotor(
 
             // Mientras esperábamos al servidor el usuario pudo seguir editando.
             val localesAhora = almacen.leerLocales().associateBy { it.clave }
-            val aceptadas = SyncNucleo.aceptarEntrantes(respuesta.filas, localesAhora, fotos, subidos)
+            val aceptadas = SyncNucleo.aceptarEntrantes(respuesta.filas, localesAhora, fotos, subidos, subir)
             val aEscribir = SyncNucleo.soloLosQueCambian(aceptadas, localesAhora)
 
             almacen.aplicar(aEscribir)

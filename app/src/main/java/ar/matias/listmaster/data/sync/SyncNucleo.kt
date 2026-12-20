@@ -76,8 +76,10 @@ object SyncNucleo {
         locales: Map<Clave, FilaSync>,
         fotos: Map<Clave, Foto>,
         subidos: Map<Clave, String>,
+        subidas: List<FilaSync> = emptyList(),
     ): List<FilaSync> = entrantes.filter { entrante ->
         val clave = entrante.clave
+        if (rechazaLoSubido(entrante, subidas.firstOrNull { it.clave == clave })) return@filter false
         val local = locales[clave]
         val foto = fotos[clave]
         val actual = hashLocal(local)
@@ -86,6 +88,25 @@ object SyncNucleo {
             else -> foto != null  // la borró el usuario y todavía no se avisó
         }
         !sucio || subidos[clave] == actual
+    }
+
+    /**
+     * El servidor devuelve la fila que subimos aunque no la haya aceptado tal cual: la
+     * rechaza por una fecha igual o más vieja, o la guarda sin las columnas que no
+     * conoce (un Segundo Cerebro viejo pierde el estado de la tarea). Si lo que vuelve no
+     * es más nuevo que lo subido y el contenido difiere, no es una edición ajena: pisar
+     * lo local con eso desharía el cambio del usuario. La fila sigue sucia y se reintenta.
+     */
+    private fun rechazaLoSubido(entrante: FilaSync, subida: FilaSync?): Boolean {
+        if (subida == null || subida.deleted || entrante.deleted) return false
+        if (hash(entrante) == hash(subida)) return false
+        return !masNueva(entrante.updatedAt, subida.updatedAt)
+    }
+
+    private fun masNueva(a: String, b: String): Boolean = try {
+        java.time.Instant.parse(a) > java.time.Instant.parse(b)
+    } catch (e: Exception) {
+        a > b
     }
 
     /** De lo aceptado, lo que de verdad cambia algo en la base (descarta lo idéntico). */

@@ -6,7 +6,7 @@ Es una app Android propia. Los datos quedan en el celular, sin cuenta ni servido
 
 ## Estado
 
-**Versión 2.13.1** (Android y PWA). La app está completa según el alcance acordado:
+**Versión 2.13.2** (Android; PWA 2.13.1). La app está completa según el alcance acordado:
 
 - Proyectos con subproyectos hasta tres niveles, estados, prioridad opcional, ícono propio o emoji, un **objetivo** de texto libre para recordar para qué existe y una **portada** opcional: la imagen se achica sola, viaja en el respaldo JSON y se ve solo dentro del detalle del proyecto. En pestañas, tarjetas y filas la portada nunca se muestra; en **Ajustes → Portadas De Proyectos** se elige si aparece apenas se abre el proyecto o si queda un botón «Mostrar portada» para abrirla con un toque.
 - Listado de proyectos y listas en registros compactos que se despliegan en el lugar, con “Expandir Todo” / “Colapsar Todo”.
