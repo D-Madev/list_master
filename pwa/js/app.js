@@ -70,7 +70,7 @@ import {
 } from './views.js';
 import { createSearchIndex, foldText, highlightHtml } from './search.js';
 
-const APP_VERSION = '2.13.0';
+const APP_VERSION = '2.13.1';
 // Tachar tarda en verse y la fila se va suave: se re-renderiza al final.
 const COMPLETION_LEAVE_MS = 620;
 const COMPLETION_TOTAL_MS = 900;
@@ -711,12 +711,13 @@ function renderTaskSheet(sheet, index) {
           ${fieldLabel('edit', 'Título')}
           <input class="input" name="title" data-autofocus value="${escapeHtml(draft.title)}" maxlength="120" autocomplete="off" autocapitalize="sentences" enterkeyhint="next" placeholder="Comprar filtros">
         </label>
-        <label class="field field-description">
+        <div class="field field-description">
           ${fieldLabel('align-left', 'Descripción', { optional: true })}
-          <textarea class="input textarea" name="description" maxlength="2000" rows="3" autocapitalize="sentences" placeholder="Un detalle que no querés olvidar">${escapeHtml(draft.description)}</textarea>
-        </label>
-        <div class="description-preview rich-text" data-description-preview ${draft.description && draft.description.trim() ? '' : 'hidden'}>${richTextHtml(draft.description)}</div>
-        <p class="help description-help" ${draft.description && draft.description.trim() ? '' : 'hidden'}>Los enlaces se escriben como <code>[texto](https://…)</code> o pegando la URL.</p>
+          <div class="description-editor" data-description-editor>
+            <div class="input textarea description-view rich-text" data-description-view tabindex="0" role="textbox" aria-multiline="true" aria-label="Descripción">${descriptionViewHtml(draft.description)}</div>
+            <textarea class="input textarea" name="description" maxlength="2000" rows="3" autocapitalize="sentences" placeholder="Un detalle que no querés olvidar" hidden>${escapeHtml(draft.description)}</textarea>
+          </div>
+        </div>
         <div class="field field-location" data-location-field>
           ${fieldLabel('map-pin', 'Ubicación', { optional: true })}
           <div class="input-with-icon">
@@ -1338,6 +1339,7 @@ function bindEvents() {
   document.addEventListener('input', onInput);
   document.addEventListener('keydown', onKeyDown);
   document.addEventListener('focusin', onFocusIn);
+  document.addEventListener('focusout', onFocusOut);
   window.addEventListener('resize', () => {
     positionSearchPanel();
     positionEmojiPopup();
@@ -1377,11 +1379,32 @@ function onClick(event) {
     suppressClick = false;
     return;
   }
+  const origin = event.target instanceof Element ? event.target : null;
+  if (origin) {
+    if (origin.matches('input[type="date"]')) openNativeDatePicker(origin);
+    const descriptionView = origin.closest('[data-description-view]');
+    if (descriptionView && !origin.closest('a')) {
+      activateDescriptionEditor(descriptionView.closest('[data-description-editor]'));
+      return;
+    }
+  }
   const target = event.target.closest('[data-action]');
   if (!target) return;
   if (target.matches('input, select, textarea')) return;
   const action = target.dataset.action;
   handleAction(action, target, event);
+}
+
+// En escritorio el selector nativo de fecha solo se abre al tocar el ícono
+// interno (acá invisible). Pedirlo desde el click abre el calendario en todo
+// el campo.
+function openNativeDatePicker(input) {
+  if (typeof input.showPicker !== 'function') return;
+  try {
+    input.showPicker();
+  } catch {
+    // Ya estaba abierto o el navegador pidió un gesto puntual.
+  }
 }
 
 function onDocumentClick(event) {
@@ -1633,20 +1656,44 @@ function onInput(event) {
     return;
   }
   if (['title', 'description'].includes(target.name)) updateEmojiSuggestions(target);
-  if (target.name === 'description' && sheet.type === 'task') updateDescriptionPreview(target.value);
 }
 
-function updateDescriptionPreview(value) {
-  const layer = overlayRoot.querySelector('.sheet-layer:last-child');
-  if (!layer) return;
-  const preview = layer.querySelector('[data-description-preview]');
-  const hasText = Boolean(value && value.trim());
-  if (preview) {
-    preview.innerHTML = richTextHtml(value);
-    preview.hidden = !hasText;
+function descriptionViewHtml(value) {
+  const text = String(value ?? '');
+  if (!text.trim()) {
+    return '<span class="description-placeholder">Un detalle que no querés olvidar</span>';
   }
-  const help = layer.querySelector('.description-help');
-  if (help) help.hidden = !hasText;
+  return richTextHtml(text);
+}
+
+/** La descripción se ve como texto con enlaces; recién al editarla muestra la sintaxis. */
+function activateDescriptionEditor(editor) {
+  if (!editor || editor.classList.contains('is-editing')) return;
+  const input = editor.querySelector('textarea[name="description"]');
+  const view = editor.querySelector('[data-description-view]');
+  if (!input || !view) return;
+  editor.classList.add('is-editing');
+  view.hidden = true;
+  input.hidden = false;
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+}
+
+function deactivateDescriptionEditor(editor) {
+  if (!editor) return;
+  const input = editor.querySelector('textarea[name="description"]');
+  const view = editor.querySelector('[data-description-view]');
+  if (!input || !view) return;
+  editor.classList.remove('is-editing');
+  view.innerHTML = descriptionViewHtml(input.value);
+  input.hidden = true;
+  view.hidden = false;
+}
+
+function onFocusOut(event) {
+  const target = event.target;
+  if (!(target instanceof HTMLTextAreaElement) || target.name !== 'description') return;
+  deactivateDescriptionEditor(target.closest('[data-description-editor]'));
 }
 
 function isEditableTarget(target) {
@@ -1657,6 +1704,15 @@ function isEditableTarget(target) {
 }
 
 function onKeyDown(event) {
+  if (
+    event.target instanceof Element &&
+    event.target.matches('[data-description-view]') &&
+    (event.key === 'Enter' || event.key === ' ')
+  ) {
+    event.preventDefault();
+    activateDescriptionEditor(event.target.closest('[data-description-editor]'));
+    return;
+  }
   if (ui.captureShortcut) {
     if (event.key === 'Escape') {
       event.preventDefault();

@@ -192,7 +192,7 @@ function renderPendingBlock(block, ctx) {
         const project = group.project;
         const adding = ctx.ui.addingProjectId === project.id;
         const taskRows = group.tasks
-          .map((task) => taskRow(task, ctx, { project, draggable: true }))
+          .map((task) => taskRow(task, ctx, { project }))
           .join('');
         return `<div class="pending-group" ${indent}>
           <button class="group-header" data-action="open-project" data-id="${escapeHtml(project.id)}" data-drop-project="${escapeHtml(project.id)}">
@@ -914,6 +914,13 @@ function taskRow(task, ctx, { project, draggable = false }) {
   </div>`;
 }
 
+/** Un subproyecto hecho (todas sus tareas o marcado Terminado) se oculta con "Ver hechas". */
+function isSubprojectComplete(project, data) {
+  const progress = progressFor(project.id, data.projects, data.tasks);
+  if (!hasTasks(progress)) return false;
+  return isComplete(progress) || project.status === 'Terminado';
+}
+
 function projectTreeHtml(project, ctx, { includeRootChildren }) {
   const { data, settings } = ctx;
   const tasksByProject = new Map();
@@ -926,7 +933,9 @@ function projectTreeHtml(project, ctx, { includeRootChildren }) {
     const ownTasks = sortTasks(tasksByProject.get(current.id) || []).filter(
       (task) => settings.showDoneTasks || !task.done,
     );
-    const subprojects = childrenOf(current.id, data.projects);
+    const subprojects = childrenOf(current.id, data.projects).filter(
+      (subproject) => settings.showDoneTasks || !isSubprojectComplete(subproject, data),
+    );
     const items = [
       ...ownTasks.map((task) => ({ kind: 'task', task })),
       ...subprojects.map((subproject) => ({ kind: 'project', project: subproject })),
