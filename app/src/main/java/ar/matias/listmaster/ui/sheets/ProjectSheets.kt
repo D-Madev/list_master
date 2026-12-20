@@ -82,7 +82,6 @@ import ar.matias.listmaster.ui.components.PlaceSearch
 import ar.matias.listmaster.ui.components.PlaceSuggestion
 import ar.matias.listmaster.ui.components.PrimaryButton
 import ar.matias.listmaster.ui.components.ProjectIcon
-import ar.matias.listmaster.ui.components.RichText
 import ar.matias.listmaster.ui.components.SelectorRow
 import ar.matias.listmaster.ui.components.TaskStateGlyph
 import ar.matias.listmaster.ui.components.projectIconRes
@@ -502,28 +501,6 @@ fun TaskFormSheet(
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (description.isNotBlank()) {
-                Spacer(Modifier.height(8.dp))
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(LocalExtendedColors.current.surfaceAlt)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.task_description_preview_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    RichText(
-                        text = description,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
             Spacer(Modifier.height(16.dp))
             Text(
                 text = stringResource(R.string.project_priority_label),

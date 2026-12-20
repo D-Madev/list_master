@@ -195,7 +195,6 @@
     <string name="task_blocked_task_description">Bloqueada hasta completar «%1$s»</string>
     <string name="task_blocked_project_description">Bloqueada hasta marcar Terminado el proyecto «%1$s»</string>
     <string name="task_blocked_list_description">Bloqueada hasta completar todos los ítems de «%1$s»</string>
-    <string name="task_description_preview_label">Vista previa</string>
 
     <string name="project_cover_reveal">Mostrar portada</string>
     <string name="settings_covers">Portadas De Proyectos</string>
