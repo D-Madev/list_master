@@ -3,6 +3,9 @@ package ar.matias.listmaster.ui.components
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
@@ -29,6 +32,7 @@ import kotlin.math.roundToInt
 
 private const val MAX_COVER_DIMENSION = 1280
 private const val MAX_DECODE_DIMENSION = 2560
+private const val MIN_COVER_DIMENSION = 320
 private const val MAX_DRAW_DIMENSION = 1600
 private const val CACHE_BYTES = 12 * 1024 * 1024
 
@@ -115,24 +119,63 @@ fun ProjectCoverImage(
  */
 object ProjectCoverEncoder {
 
-    fun fromUri(context: Context, uri: Uri): String? {
-        val decoded = decodeScaled(context, uri) ?: return null
-        val oriented = applyOrientation(context, uri, decoded)
-        val scaled = scaleToFit(oriented, MAX_COVER_DIMENSION)
+    /**
+     * Convierte cualquier imagen que el teléfono sepa abrir (JPG, PNG, WebP, HEIC/HEIF, AVIF, GIF, BMP…) en el
+     * JPEG chico que la base necesita. Si no entra con la calidad normal se achica por pasos; sólo devuelve
+     * null si la imagen realmente no se puede leer.
+     */
+    fun fromUri(context: Context, uri: Uri): String? = try {
+        val decoded = decodeWithImageDecoder(context, uri) ?: decodeWithFactory(context, uri)
+        decoded?.let { encode(flatten(it)) }
+    } catch (_: Throwable) {
+        null   // también memoria agotada: una foto enorme no tiene que cerrar la app
+    }
 
-        var quality = 76
-        var bytes = compress(scaled, quality)
-        var dataUri = toDataUri(bytes)
-        while (dataUri.length > MAX_COVER_LENGTH && quality > 40) {
-            quality -= 10
-            bytes = compress(scaled, quality)
-            dataUri = toDataUri(bytes)
+    private fun encode(bitmap: Bitmap): String? {
+        var dimension = MAX_COVER_DIMENSION
+        while (dimension >= MIN_COVER_DIMENSION) {
+            val scaled = scaleToFit(bitmap, dimension)
+            var quality = 78
+            while (quality >= 40) {
+                val dataUri = toDataUri(compress(scaled, quality))
+                if (dataUri.length <= MAX_COVER_LENGTH) return dataUri
+                quality -= 12
+            }
+            dimension = dimension * 3 / 4
         }
-        if (dataUri.length > MAX_COVER_LENGTH) {
-            val smaller = scaleToFit(scaled, MAX_COVER_DIMENSION / 2)
-            dataUri = toDataUri(compress(smaller, 60))
+        return null
+    }
+
+    /** El decodificador del sistema: lee más formatos y ya endereza la foto según su EXIF. */
+    private fun decodeWithImageDecoder(context: Context, uri: Uri): Bitmap? = runCatching {
+        val source = ImageDecoder.createSource(context.contentResolver, uri)
+        ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            val longest = maxOf(info.size.width, info.size.height)
+            if (longest > MAX_DECODE_DIMENSION) {
+                val ratio = MAX_DECODE_DIMENSION.toFloat() / longest
+                decoder.setTargetSize(
+                    (info.size.width * ratio).roundToInt().coerceAtLeast(1),
+                    (info.size.height * ratio).roundToInt().coerceAtLeast(1),
+                )
+            }
         }
-        return dataUri.takeIf { it.length <= MAX_COVER_LENGTH }
+    }.getOrNull()
+
+    /** El camino de antes, por si el decodificador del sistema no puede con ese archivo. */
+    private fun decodeWithFactory(context: Context, uri: Uri): Bitmap? {
+        val decoded = decodeScaled(context, uri) ?: return null
+        return applyOrientation(context, uri, decoded)
+    }
+
+    /** Un PNG o WebP con transparencia se pasaría a negro al guardarlo como JPEG: se apoya sobre blanco. */
+    private fun flatten(bitmap: Bitmap): Bitmap {
+        if (!bitmap.hasAlpha()) return bitmap
+        val flat = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(flat)
+        canvas.drawColor(Color.WHITE)
+        canvas.drawBitmap(bitmap, 0f, 0f, null)
+        return flat
     }
 
     private fun decodeScaled(context: Context, uri: Uri): Bitmap? {
