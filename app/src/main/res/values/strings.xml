@@ -351,4 +351,52 @@
     <string name="trash_empty_confirm_body">Esto borra todo para siempre. No se puede deshacer.</string>
     <string name="trash_delete_confirm_title">¿Eliminar para siempre?</string>
     <string name="trash_delete_confirm_body">«%1$s» se va a borrar y ya no se va a poder recuperar.</string>
+    <!-- Compartir, buscar al mover, deshacer -->
+    <string name="project_share">Compartir</string>
+    <string name="project_share_chooser">Compartir proyecto</string>
+    <string name="picker_search_hint">Buscar proyecto</string>
+    <string name="picker_search_empty">Ningún proyecto coincide.</string>
+    <string name="action_undo">Deshacer</string>
+
+    <!-- Agenda -->
+    <string name="agenda_title">Agenda</string>
+    <string name="agenda_open">Agenda</string>
+    <string name="agenda_empty_title">Nada con fecha</string>
+    <string name="agenda_empty_body">Las tareas que tengan fecha de vencimiento aparecen acá, agrupadas por cuándo vencen.</string>
+    <string name="agenda_overdue">Atrasadas</string>
+    <string name="agenda_today">Hoy</string>
+    <string name="agenda_tomorrow">Mañana</string>
+    <string name="agenda_this_week">Esta semana</string>
+    <string name="agenda_later">Más adelante</string>
+
+    <!-- Recordatorios -->
+    <string name="reminders_channel">Recordatorios</string>
+    <string name="settings_reminders">Recordatorios</string>
+    <string name="settings_reminders_help">Un aviso por día con las tareas que vencen hoy y las atrasadas. Si no hay ninguna, no avisa.</string>
+    <string name="reminders_switch">Avisarme todos los días</string>
+    <string name="reminders_time">Hora del aviso</string>
+    <string name="reminders_denied">Las notificaciones están bloqueadas para List Master. Activalas en los ajustes del sistema para recibir el aviso.</string>
+    <string name="time_ok">Aceptar</string>
+
+    <!-- Respaldo automático -->
+    <string name="settings_auto_backup">Respaldo automático</string>
+    <string name="settings_auto_backup_help">Guarda una copia de todos tus datos en una carpeta que elijas, una vez por día como máximo, y conserva solo las últimas.</string>
+    <string name="auto_backup_switch">Copiar automáticamente</string>
+    <string name="auto_backup_folder">Carpeta de las copias</string>
+    <string name="auto_backup_folder_none">Todavía no elegiste una carpeta</string>
+    <string name="auto_backup_choose">Elegir carpeta</string>
+    <string name="auto_backup_change">Cambiar carpeta</string>
+    <string name="auto_backup_keep">Conservar las últimas</string>
+    <string name="auto_backup_now">Copiar ahora</string>
+    <string name="auto_backup_last">Última copia: %1$s</string>
+    <string name="auto_backup_never">Todavía no se hizo ninguna copia.</string>
+    <string name="auto_backup_error">No se pudo copiar: %1$s</string>
+
+    <!-- Indicador de sincronización -->
+    <string name="sync_status_off">Sincronización apagada</string>
+    <string name="sync_status_running">Sincronizando…</string>
+    <string name="sync_status_ok">Sincronizado %1$s</string>
+    <string name="sync_status_never">Conectado, todavía sin sincronizar</string>
+    <string name="sync_status_error">Sin sincronizar: %1$s</string>
+    <string name="sync_status_error_since">Última vez que anduvo: %1$s</string>
 </resources>

@@ -9,6 +9,7 @@ sealed interface Screen {
     data object Search : Screen
     data object Settings : Screen
     data object Trash : Screen
+    data object Agenda : Screen
 
     data class ProjectDetail(
         val projectId: String,

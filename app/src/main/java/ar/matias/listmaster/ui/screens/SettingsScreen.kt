@@ -48,6 +48,16 @@ import androidx.compose.ui.unit.dp
 import ar.matias.listmaster.BuildConfig
 import ar.matias.listmaster.R
 import ar.matias.listmaster.data.Conexion
+import ar.matias.listmaster.data.Recordatorios
+import ar.matias.listmaster.data.RespaldoAuto
+import ar.matias.listmaster.domain.BackupPolicy
+import ar.matias.listmaster.domain.RelativeTime
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
+import java.time.Instant
 import ar.matias.listmaster.data.ThemeMode
 import ar.matias.listmaster.data.remote.WebSession
 import ar.matias.listmaster.ui.components.PrimaryButton
@@ -81,6 +91,13 @@ fun SettingsScreen(
     onSincronizarAhora: () -> Unit = {},
     onBuscarPc: () -> Unit = {},
     onOlvidarConexion: () -> Unit = {},
+    recordatorios: Recordatorios = Recordatorios(),
+    onRecordatoriosChange: (Boolean, Int) -> Unit = { _, _ -> },
+    respaldoAuto: RespaldoAuto = RespaldoAuto(),
+    onElegirCarpetaRespaldo: () -> Unit = {},
+    onRespaldoActivo: (Boolean) -> Unit = {},
+    onRespaldoConservar: (Int) -> Unit = {},
+    onRespaldarAhora: () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -144,6 +161,18 @@ fun SettingsScreen(
         }
 
         SectionHeader(
+            text = stringResource(R.string.settings_reminders),
+            modifier = Modifier.padding(top = 24.dp),
+        )
+        Text(
+            text = stringResource(R.string.settings_reminders_help),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 12.dp),
+        )
+        RemindersBlock(recordatorios = recordatorios, onChange = onRecordatoriosChange)
+
+        SectionHeader(
             text = stringResource(R.string.settings_data),
             modifier = Modifier.padding(top = 24.dp),
         )
@@ -187,6 +216,24 @@ fun SettingsScreen(
         }
 
         SectionHeader(
+            text = stringResource(R.string.settings_auto_backup),
+            modifier = Modifier.padding(top = 24.dp),
+        )
+        Text(
+            text = stringResource(R.string.settings_auto_backup_help),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 12.dp),
+        )
+        AutoBackupBlock(
+            respaldo = respaldoAuto,
+            onElegirCarpeta = onElegirCarpetaRespaldo,
+            onActivo = onRespaldoActivo,
+            onConservar = onRespaldoConservar,
+            onAhora = onRespaldarAhora,
+        )
+
+        SectionHeader(
             text = stringResource(R.string.settings_web_session),
             modifier = Modifier.padding(top = 24.dp),
         )
@@ -210,6 +257,11 @@ fun SettingsScreen(
             text = stringResource(R.string.settings_connection_help),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 12.dp),
+        )
+        SyncStatusCard(
+            conexion = conexion,
+            sincronizando = sincronizando,
             modifier = Modifier.padding(bottom = 12.dp),
         )
         ConexionBlock(
@@ -542,6 +594,215 @@ private fun DataRow(
                 text = body,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** Cómo va la sincronización de un vistazo: punto de color, estado y hace cuánto anduvo. */
+@Composable
+private fun SyncStatusCard(
+    conexion: Conexion,
+    sincronizando: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    // El «hace X min» se refresca solo mientras la pantalla está abierta.
+    val now by produceState(Instant.now()) {
+        while (true) {
+            delay(15_000)
+            value = Instant.now()
+        }
+    }
+    val extended = LocalExtendedColors.current
+    val scheme = MaterialTheme.colorScheme
+    val hace = RelativeTime.formatIso(conexion.ultimaSync, now)
+    val (color, texto) = when {
+        !conexion.activa -> extended.neutral to stringResource(R.string.sync_status_off)
+        sincronizando -> scheme.primary to stringResource(R.string.sync_status_running)
+        conexion.ultimoError != null ->
+            extended.danger to stringResource(R.string.sync_status_error, conexion.ultimoError)
+        hace != null -> extended.success to stringResource(R.string.sync_status_ok, hace)
+        else -> extended.warning to stringResource(R.string.sync_status_never)
+    }
+    SurfaceBlock(modifier = modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(10.dp).background(color, CircleShape))
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = texto,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = scheme.onSurface,
+                )
+                if (conexion.activa && conexion.ultimoError != null && hace != null && !sincronizando) {
+                    Text(
+                        text = stringResource(R.string.sync_status_error_since, hace),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RemindersBlock(
+    recordatorios: Recordatorios,
+    onChange: (Boolean, Int) -> Unit,
+) {
+    var pickingTime by remember { mutableStateOf(false) }
+    SurfaceBlock {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clickable { onChange(!recordatorios.activos, recordatorios.minutos) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.reminders_switch),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Switch(
+                checked = recordatorios.activos,
+                onCheckedChange = { onChange(it, recordatorios.minutos) },
+            )
+        }
+        if (recordatorios.activos) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .clickable { pickingTime = true },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.reminders_time),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "%02d:%02d".format(recordatorios.minutos / 60, recordatorios.minutos % 60),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+    }
+    if (pickingTime) {
+        val state = rememberTimePickerState(
+            initialHour = recordatorios.minutos / 60,
+            initialMinute = recordatorios.minutos % 60,
+            is24Hour = true,
+        )
+        AlertDialog(
+            onDismissRequest = { pickingTime = false },
+            title = { Text(stringResource(R.string.reminders_time)) },
+            text = { TimePicker(state = state) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickingTime = false
+                    onChange(true, state.hour * 60 + state.minute)
+                }) { Text(stringResource(R.string.time_ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pickingTime = false }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AutoBackupBlock(
+    respaldo: RespaldoAuto,
+    onElegirCarpeta: () -> Unit,
+    onActivo: (Boolean) -> Unit,
+    onConservar: (Int) -> Unit,
+    onAhora: () -> Unit,
+) {
+    val now by produceState(Instant.now()) {
+        while (true) {
+            delay(30_000)
+            value = Instant.now()
+        }
+    }
+    val tieneCarpeta = respaldo.carpeta != null
+    SurfaceBlock {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clickable(enabled = tieneCarpeta) { onActivo(!respaldo.activo) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.auto_backup_switch),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Switch(
+                checked = respaldo.activo && tieneCarpeta,
+                enabled = tieneCarpeta,
+                onCheckedChange = onActivo,
+            )
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = stringResource(R.string.auto_backup_folder),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = respaldo.carpeta?.let { android.net.Uri.decode(it).substringAfterLast(':') }
+                ?: stringResource(R.string.auto_backup_folder_none),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(8.dp))
+        SecondaryButton(
+            text = stringResource(if (tieneCarpeta) R.string.auto_backup_change else R.string.auto_backup_choose),
+            onClick = onElegirCarpeta,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (tieneCarpeta) {
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = stringResource(R.string.auto_backup_keep),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BackupPolicy.KEEP_OPTIONS.forEach { n ->
+                    DurationOption(n, respaldo.conservar, n.toString()) { onConservar(it) }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            val hace = RelativeTime.formatIso(respaldo.ultimo, now)
+            Text(
+                text = when {
+                    respaldo.error != null -> stringResource(R.string.auto_backup_error, respaldo.error)
+                    hace != null -> stringResource(R.string.auto_backup_last, hace)
+                    else -> stringResource(R.string.auto_backup_never)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (respaldo.error != null) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            SecondaryButton(
+                text = stringResource(R.string.auto_backup_now),
+                onClick = onAhora,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }

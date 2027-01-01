@@ -10,6 +10,10 @@ import ar.matias.listmaster.R
 import ar.matias.listmaster.data.BackupCodec
 import ar.matias.listmaster.data.BackupException
 import ar.matias.listmaster.data.Conexion
+import ar.matias.listmaster.data.Recordatorios
+import ar.matias.listmaster.data.RespaldoAuto
+import ar.matias.listmaster.data.reminders.ReminderScheduler
+import android.content.Intent
 import ar.matias.listmaster.data.ThemeMode
 import ar.matias.listmaster.data.sync.Descubrimiento
 import ar.matias.listmaster.data.remote.WebSession
@@ -35,6 +39,9 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** Algo que se acaba de borrar y se puede recuperar tocando «Deshacer». */
+data class UndoOffer(val message: String, val trashId: String)
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -69,7 +76,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _pcEncontradas = MutableStateFlow<List<String>>(emptyList())
     val pcEncontradas: StateFlow<List<String>> = _pcEncontradas.asStateFlow()
 
+    val recordatorios: StateFlow<Recordatorios> = preferences.recordatorios
+    val respaldoAuto: StateFlow<RespaldoAuto> = preferences.respaldoAuto
+
     val navigation = Navigator()
+
+    private val _undo = MutableSharedFlow<UndoOffer>(extraBufferCapacity = 4)
+    val undo: SharedFlow<UndoOffer> = _undo.asSharedFlow()
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
@@ -79,6 +92,50 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         // navegador para que vuelva a leer.
         viewModelScope.launch {
             data.drop(1).collect { container.webSession.notifyLocalChange() }
+        }
+    }
+
+    private fun offerUndo(message: String, trashId: String?) {
+        if (trashId != null) _undo.tryEmit(UndoOffer(message, trashId))
+    }
+
+    fun undoDelete(trashId: String) {
+        action { repository.restoreTrashEntry(trashId) }
+    }
+
+    // Recordatorios
+
+    fun setRecordatorios(activos: Boolean, minutos: Int = recordatorios.value.minutos) {
+        preferences.setRecordatorios(activos, minutos)
+        ReminderScheduler.sync(getApplication(), activos, recordatorios.value.minutos)
+    }
+
+    // Respaldo automático
+
+    fun elegirCarpetaRespaldo(uri: Uri) {
+        val context = getApplication<Application>()
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        }
+        preferences.configurarRespaldoAuto(activo = true, carpeta = uri.toString())
+        respaldarAhora()
+    }
+
+    fun configurarRespaldoAuto(activo: Boolean = respaldoAuto.value.activo, conservar: Int = respaldoAuto.value.conservar) {
+        preferences.configurarRespaldoAuto(activo = activo, conservar = conservar)
+    }
+
+    fun respaldarAhora() {
+        viewModelScope.launch {
+            val r = container.respaldoAutomatico.ejecutar(forzar = true)
+            when {
+                r == null -> notify("Elegí primero una carpeta para las copias.")
+                r.isSuccess -> notify("Copia guardada: ${r.getOrNull()}")
+                else -> notify("No se pudo guardar la copia: ${r.exceptionOrNull()?.message ?: "error desconocido"}")
+            }
         }
     }
 
@@ -326,6 +383,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         navigation.push(Screen.ListForm(listId = listId))
     }
 
+    fun openAgenda() {
+        if (navigation.current != Screen.Agenda) navigation.push(Screen.Agenda)
+    }
+
+    /** Abre el proyecto de la tarea con ella enfocada. */
+    fun openTask(task: ar.matias.listmaster.domain.model.Task) {
+        navigation.push(Screen.ProjectDetail(projectId = task.projectId, focusTaskId = task.id))
+    }
+
     fun openTrash() {
         navigation.push(Screen.Trash)
     }
@@ -383,7 +449,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteProject(id: String) {
         action {
-            repository.deleteProject(id)
+            val title = data.value.projects.firstOrNull { it.id == id }?.title.orEmpty()
+            offerUndo("Proyecto «$title» eliminado", repository.deleteProject(id))
             navigation.popToRoot()
         }
     }
@@ -457,7 +524,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteTask(id: String) {
-        action { repository.deleteTask(id) }
+        action {
+            val title = data.value.tasks.firstOrNull { it.id == id }?.title.orEmpty()
+            offerUndo("Tarea «$title» eliminada", repository.deleteTask(id))
+        }
     }
 
     // Listas
@@ -480,7 +550,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteList(id: String) {
         action {
-            repository.deleteList(id)
+            val title = data.value.lists.firstOrNull { it.id == id }?.title.orEmpty()
+            offerUndo("Lista «$title» eliminada", repository.deleteList(id))
             navigation.popToRoot()
         }
     }
@@ -498,7 +569,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteListItem(id: String) {
-        action { repository.deleteListItem(id) }
+        action {
+            val title = data.value.lists.flatMap { it.items }.firstOrNull { it.id == id }?.title.orEmpty()
+            offerUndo("Ítem «$title» eliminado", repository.deleteListItem(id))
+        }
     }
 
     fun reorderListItems(listId: String, orderedIds: List<String>) {

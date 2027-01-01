@@ -27,6 +27,22 @@ data class Conexion(
     val ultimoError: String? = null,
 )
 
+/** Aviso diario de lo que vence hoy y lo atrasado. [minutos] es la hora del día (9:00 = 540). */
+data class Recordatorios(
+    val activos: Boolean = false,
+    val minutos: Int = 9 * 60,
+)
+
+/** Copia automática del respaldo a una carpeta que elige el usuario. */
+data class RespaldoAuto(
+    val activo: Boolean = false,
+    /** Uri de la carpeta (selector del sistema). Null = todavía no eligió. */
+    val carpeta: String? = null,
+    val conservar: Int = 5,
+    val ultimo: String? = null,
+    val error: String? = null,
+)
+
 class AppPreferences(context: Context) : PreferenciasSync {
 
     private val preferences = context.applicationContext.getSharedPreferences(
@@ -113,6 +129,47 @@ class AppPreferences(context: Context) : PreferenciasSync {
 
     /** Olvida hasta dónde se había sincronizado (al desconectar): la próxima vez se compara todo. */
     fun reiniciarSync() = guardarEstadoSync(0, null, null)
+
+    private val _recordatorios = MutableStateFlow(
+        Recordatorios(
+            activos = preferences.getBoolean(KEY_REMINDERS_ON, false),
+            minutos = preferences.getInt(KEY_REMINDERS_MINUTES, 9 * 60),
+        ),
+    )
+    val recordatorios: StateFlow<Recordatorios> = _recordatorios.asStateFlow()
+
+    fun setRecordatorios(activos: Boolean, minutos: Int = _recordatorios.value.minutos) {
+        preferences.edit()
+            .putBoolean(KEY_REMINDERS_ON, activos)
+            .putInt(KEY_REMINDERS_MINUTES, minutos.coerceIn(0, 24 * 60 - 1))
+            .apply()
+        _recordatorios.value = Recordatorios(activos, minutos.coerceIn(0, 24 * 60 - 1))
+    }
+
+    private val _respaldoAuto = MutableStateFlow(cargarRespaldoAuto())
+    val respaldoAuto: StateFlow<RespaldoAuto> = _respaldoAuto.asStateFlow()
+
+    fun configurarRespaldoAuto(activo: Boolean = _respaldoAuto.value.activo, carpeta: String? = _respaldoAuto.value.carpeta, conservar: Int = _respaldoAuto.value.conservar) {
+        preferences.edit()
+            .putBoolean(KEY_BACKUP_ON, activo)
+            .putString(KEY_BACKUP_FOLDER, carpeta)
+            .putInt(KEY_BACKUP_KEEP, conservar)
+            .apply()
+        _respaldoAuto.value = _respaldoAuto.value.copy(activo = activo, carpeta = carpeta, conservar = conservar)
+    }
+
+    fun guardarEstadoRespaldoAuto(ultimo: String?, error: String?) {
+        preferences.edit().putString(KEY_BACKUP_LAST, ultimo).putString(KEY_BACKUP_ERROR, error).apply()
+        _respaldoAuto.value = _respaldoAuto.value.copy(ultimo = ultimo, error = error)
+    }
+
+    private fun cargarRespaldoAuto() = RespaldoAuto(
+        activo = preferences.getBoolean(KEY_BACKUP_ON, false),
+        carpeta = preferences.getString(KEY_BACKUP_FOLDER, null),
+        conservar = preferences.getInt(KEY_BACKUP_KEEP, 5),
+        ultimo = preferences.getString(KEY_BACKUP_LAST, null),
+        error = preferences.getString(KEY_BACKUP_ERROR, null),
+    )
 
     // --- preferencias que viajan a Segundo Cerebro (PreferenciasSync) -------
 
@@ -204,6 +261,13 @@ class AppPreferences(context: Context) : PreferenciasSync {
         const val KEY_SHOW_PROJECT_COVER = "show_project_cover"
         const val KEY_FILTER_STATUSES = "filter_statuses"
         const val KEY_FILTER_PRIORITIES = "filter_priorities"
+        private const val KEY_REMINDERS_ON = "reminders_on"
+        private const val KEY_REMINDERS_MINUTES = "reminders_minutes"
+        private const val KEY_BACKUP_ON = "auto_backup_on"
+        private const val KEY_BACKUP_FOLDER = "auto_backup_folder"
+        private const val KEY_BACKUP_KEEP = "auto_backup_keep"
+        private const val KEY_BACKUP_LAST = "auto_backup_last"
+        private const val KEY_BACKUP_ERROR = "auto_backup_error"
         const val NO_PRIORITY = "_ninguna"
     }
 }

@@ -73,6 +73,24 @@ class RepositoryTest {
     }
 
     @Test
+    fun `borrar devuelve el id de la papelera para poder deshacer`() = runBlocking {
+        val project = repository.createProject("Proyecto")
+        tick()
+        val task = repository.createTask(project, "Llamar", dueDate = null)
+
+        val trashId = repository.deleteTask(task)
+        assertEquals(repository.snapshot().trash.single().id, trashId)
+        assertNull(repository.deleteTask(task)) // ya no existe: nada que deshacer
+
+        repository.restoreTrashEntry(trashId!!)
+        assertEquals(listOf("Llamar"), repository.snapshot().tasks.map { it.title })
+
+        val projectTrash = repository.deleteProject(project)
+        repository.restoreTrashEntry(projectTrash!!)
+        assertEquals(listOf("Proyecto"), repository.snapshot().projects.map { it.title })
+    }
+
+    @Test
     fun `borrar una tarea la guarda en la papelera y se puede restaurar`() = runBlocking {
         val project = repository.createProject("Proyecto")
         tick()

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
@@ -61,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import ar.matias.listmaster.R
 import ar.matias.listmaster.domain.ListTree
 import ar.matias.listmaster.domain.ProjectTree
+import ar.matias.listmaster.domain.foldText
 import ar.matias.listmaster.domain.TaskDependencies
 import ar.matias.listmaster.domain.model.MAX_DESCRIPTION_LENGTH
 import ar.matias.listmaster.domain.model.MAX_ICON_LENGTH
@@ -102,6 +104,7 @@ fun ProjectMenuSheet(
     onAddSubproject: () -> Unit,
     onAddTask: () -> Unit,
     onDelete: () -> Unit,
+    onShare: () -> Unit,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -142,6 +145,11 @@ fun ProjectMenuSheet(
                 label = stringResource(R.string.project_add_task),
                 onClick = onAddTask,
                 icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+            )
+            MenuRow(
+                label = stringResource(R.string.project_share),
+                onClick = onShare,
+                icon = { Icon(Icons.Outlined.Share, contentDescription = null) },
             )
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 8.dp),
@@ -1272,6 +1280,18 @@ fun ProjectPickerSheet(
     help: String? = null,
     noneLabel: String? = null,
 ) {
+    var query by remember { mutableStateOf("") }
+    val filtering = query.isNotBlank()
+    val visible = remember(options, query) {
+        if (!filtering) {
+            options
+        } else {
+            val needle = foldText(query.trim())
+            options.filter { (project, _) -> foldText(project.title).contains(needle) }
+                .map { (project, _) -> project to 0 }
+        }
+    }
+    val allProjects = remember(options) { options.map { it.first } }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -1295,13 +1315,40 @@ fun ProjectPickerSheet(
                 )
             }
             Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text(stringResource(R.string.picker_search_hint)) },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                trailingIcon = if (filtering) {
+                    {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Outlined.Close, contentDescription = null)
+                        }
+                    }
+                } else {
+                    null
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(8.dp))
             Column(
                 modifier = Modifier
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = 16.dp),
             ) {
-                if (noneLabel != null) {
+                if (filtering && visible.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.picker_search_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(8.dp),
+                    )
+                }
+                if (noneLabel != null && !filtering) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1325,7 +1372,7 @@ fun ProjectPickerSheet(
                         }
                     }
                 }
-                options.forEachIndexed { index, (project, depth) ->
+                visible.forEachIndexed { index, (project, depth) ->
                     // El separador marca dónde empieza cada proyecto principal:
                     // agrupa cada proyecto con sus subproyectos.
                     if (depth == 0 && index > 0) {
@@ -1351,14 +1398,26 @@ fun ProjectPickerSheet(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = project.title,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = project.title,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            // Buscando se pierde la sangría: el camino distingue homónimos.
+                            if (filtering && project.parentId != null) {
+                                Text(
+                                    text = ProjectTree.ancestorsOf(project.id, allProjects)
+                                        .joinToString(" › ") { it.title },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                         if (project.id == current) {
                             Icon(
                                 imageVector = Icons.Outlined.Check,

@@ -334,8 +334,13 @@ fun ProjectsScreen(
     }
 
     menuProject?.let { project ->
+        val context = androidx.compose.ui.platform.LocalContext.current
         ProjectMenuSheet(
             project = project,
+            onShare = {
+                menuProject = null
+                ar.matias.listmaster.ui.components.shareProject(context, project, projects, tasks)
+            },
             canAddSubproject = ProjectTree.depthOf(project.id, projects) in
                 0 until MAX_SUBPROJECT_DEPTH,
             onDismiss = { menuProject = null },

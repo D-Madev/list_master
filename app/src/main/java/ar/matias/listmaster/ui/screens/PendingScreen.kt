@@ -98,6 +98,7 @@ fun PendingScreen(
     onDeleteTask: (String) -> Unit,
     modifier: Modifier = Modifier,
     lists: List<TaskList> = emptyList(),
+    onOpenAgenda: () -> Unit = {},
 ) {
     val haptics = LocalHapticFeedback.current
     var editor by remember { mutableStateOf<PendingEditor?>(null) }
@@ -126,6 +127,10 @@ fun PendingScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
                 ScreenTitle(
                     text = stringResource(R.string.pending_title),
                     subtitle = if (pendingCount == 0) {
@@ -138,8 +143,18 @@ fun PendingScreen(
                             blocks.size,
                         )
                     },
-                    modifier = Modifier.padding(bottom = 8.dp),
+                    modifier = Modifier.weight(1f),
                 )
+                androidx.compose.material3.TextButton(onClick = onOpenAgenda) {
+                    Icon(
+                        imageVector = Icons.Outlined.DateRange,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.agenda_open))
+                }
+                }
             }
 
             if (blocks.isEmpty()) {

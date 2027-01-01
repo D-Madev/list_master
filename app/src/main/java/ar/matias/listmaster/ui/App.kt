@@ -39,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ar.matias.listmaster.R
 import ar.matias.listmaster.data.ThemeMode
+import ar.matias.listmaster.ui.screens.AgendaScreen
 import ar.matias.listmaster.ui.screens.ListDetailScreen
 import ar.matias.listmaster.ui.screens.ListFormScreen
 import ar.matias.listmaster.ui.screens.ListsScreen
@@ -72,7 +73,11 @@ private enum class Tab(
 }
 
 @Composable
-fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
+fun ListMasterApp(
+    viewModel: AppViewModel = viewModel(),
+    openAgenda: Boolean = false,
+    onAgendaOpened: () -> Unit = {},
+) {
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val darkTheme = when (themeMode) {
         ThemeMode.LIGHT -> false
@@ -91,6 +96,8 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
         val sincronizando by viewModel.sincronizando.collectAsStateWithLifecycle()
         val buscandoPc by viewModel.buscandoPc.collectAsStateWithLifecycle()
         val pcEncontradas by viewModel.pcEncontradas.collectAsStateWithLifecycle()
+        val recordatorios by viewModel.recordatorios.collectAsStateWithLifecycle()
+        val respaldoAuto by viewModel.respaldoAuto.collectAsStateWithLifecycle()
         val loaded by viewModel.loaded.collectAsStateWithLifecycle()
         val screen = viewModel.navigation.current
         val snackbarHostState = remember { SnackbarHostState() }
@@ -100,6 +107,36 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                 snackbarHostState.showSnackbar(message)
             }
         }
+
+        val undoLabel = stringResource(R.string.action_undo)
+        LaunchedEffect(viewModel) {
+            viewModel.undo.collect { offer ->
+                val result = snackbarHostState.showSnackbar(
+                    message = offer.message,
+                    actionLabel = undoLabel,
+                    duration = androidx.compose.material3.SnackbarDuration.Long,
+                )
+                if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                    viewModel.undoDelete(offer.trashId)
+                }
+            }
+        }
+
+        LaunchedEffect(openAgenda) {
+            if (openAgenda) {
+                viewModel.openAgenda()
+                onAgendaOpened()
+            }
+        }
+
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val remindersDenied = stringResource(R.string.reminders_denied)
+        val notificationPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+            contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+        ) { granted -> if (!granted) viewModel.notify(remindersDenied) }
+        val folderPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+            contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree(),
+        ) { uri -> if (uri != null) viewModel.elegirCarpetaRespaldo(uri) }
 
         BackHandler(enabled = viewModel.navigation.canGoBack) {
             viewModel.back()
@@ -288,6 +325,17 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                                 )
                             },
                             onDeleteTask = viewModel::deleteTask,
+                            onOpenAgenda = viewModel::openAgenda,
+                            modifier = contentModifier,
+                        )
+
+                        Screen.Agenda -> AgendaScreen(
+                            projects = data.projects,
+                            tasks = data.tasks,
+                            lists = data.lists,
+                            onBack = viewModel::back,
+                            onToggleTask = { task -> viewModel.setTaskDone(task.id, !task.done) },
+                            onOpenTask = viewModel::openTask,
                             modifier = contentModifier,
                         )
 
@@ -336,6 +384,23 @@ fun ListMasterApp(viewModel: AppViewModel = viewModel()) {
                             onSincronizarAhora = viewModel::sincronizarAhora,
                             onBuscarPc = viewModel::buscarPc,
                             onOlvidarConexion = viewModel::olvidarConexion,
+                            recordatorios = recordatorios,
+                            onRecordatoriosChange = { activos, minutos ->
+                                viewModel.setRecordatorios(activos, minutos)
+                                if (activos && android.os.Build.VERSION.SDK_INT >= 33 &&
+                                    androidx.core.content.ContextCompat.checkSelfPermission(
+                                        context,
+                                        android.Manifest.permission.POST_NOTIFICATIONS,
+                                    ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            },
+                            respaldoAuto = respaldoAuto,
+                            onElegirCarpetaRespaldo = { folderPicker.launch(null) },
+                            onRespaldoActivo = { viewModel.configurarRespaldoAuto(activo = it) },
+                            onRespaldoConservar = { viewModel.configurarRespaldoAuto(conservar = it) },
+                            onRespaldarAhora = viewModel::respaldarAhora,
                             modifier = contentModifier,
                             showProjectCover = showProjectCover,
                             onShowProjectCoverChange = viewModel::setShowProjectCover,

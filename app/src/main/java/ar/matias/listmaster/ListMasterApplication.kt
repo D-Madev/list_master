@@ -3,6 +3,8 @@ package ar.matias.listmaster
 import android.app.Application
 import ar.matias.listmaster.data.AppPreferences
 import ar.matias.listmaster.data.ListMasterRepository
+import ar.matias.listmaster.data.backup.RespaldoAutomatico
+import ar.matias.listmaster.data.reminders.ReminderScheduler
 import ar.matias.listmaster.data.local.ListMasterDatabase
 import ar.matias.listmaster.data.remote.WebSession
 import ar.matias.listmaster.data.sync.SyncAlmacen
@@ -33,6 +35,20 @@ class ListMasterApplication : Application() {
 
     val preferences: AppPreferences by lazy {
         AppPreferences(this)
+    }
+
+    /** Trabajo que tiene que sobrevivir a la pantalla (p. ej. la copia al cerrar la app). */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val respaldoAutomatico: RespaldoAutomatico by lazy {
+        RespaldoAutomatico(this, repository, preferences)
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        // La alarma no sobrevive a todo (actualizar la app, forzar detención): se rearma al abrir.
+        val r = preferences.recordatorios.value
+        ReminderScheduler.sync(this, r.activos, r.minutos)
     }
 
     /** La sesión web vive en la app, no en una pantalla: sigue abierta aunque

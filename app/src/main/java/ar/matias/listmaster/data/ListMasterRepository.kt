@@ -174,16 +174,17 @@ class ListMasterRepository(
         projectDao.upsert(existing.copy(parentId = newParentId, updatedAt = now().toString()))
     }
 
-    suspend fun deleteProject(id: String) {
+    /** Devuelve el id de la papelera (para deshacer), o null si no había nada que borrar. */
+    suspend fun deleteProject(id: String): String? {
         val projects = projectDao.getAll().mapNotNull { it.toDomain() }
-        val project = projects.firstOrNull { it.id == id } ?: return
+        val project = projects.firstOrNull { it.id == id } ?: return null
         val ids = ProjectTree.subtreeIds(id, projects)
         val savedProjects = projects.filter { it.id in ids }
         val savedTasks = taskDao.getAll().map { it.toDomain() }.filter { it.projectId in ids }
         val linkedListIds = listDao.getAll()
             .filter { it.projectId != null && it.projectId in ids }
             .map { it.id }
-        pushTrash(
+        val trashId = pushTrash(
             TrashKind.PROJECT,
             project.title,
             TrashCodec.project(id, savedProjects, savedTasks, linkedListIds),
@@ -194,6 +195,7 @@ class ListMasterRepository(
         taskDao.clearOrphanDependencies()
         taskDao.clearOrphanProjectDependencies()
         taskDao.clearOrphanListDependencies()
+        return trashId
     }
 
     // Tareas
@@ -327,12 +329,13 @@ class ListMasterRepository(
         )
     }
 
-    suspend fun deleteTask(id: String) {
-        val entity = taskDao.getById(id) ?: return
+    suspend fun deleteTask(id: String): String? {
+        val entity = taskDao.getById(id) ?: return null
         val task = entity.toDomain()
-        pushTrash(TrashKind.TASK, task.title, TrashCodec.task(task))
+        val trashId = pushTrash(TrashKind.TASK, task.title, TrashCodec.task(task))
         taskDao.delete(id)
         taskDao.clearDependents(id, now().toString())
+        return trashId
     }
 
     // Listas
@@ -456,15 +459,16 @@ class ListMasterRepository(
         listDao.upsert(existing.copy(parentId = newParentId, updatedAt = now().toString()))
     }
 
-    suspend fun deleteList(id: String) {
+    suspend fun deleteList(id: String): String? {
         val itemsByList = itemDao.getAll().groupBy { it.listId }
         val lists = listDao.getAll().map { it.toDomain(itemsByList[it.id].orEmpty()) }
-        val list = lists.firstOrNull { it.id == id } ?: return
+        val list = lists.firstOrNull { it.id == id } ?: return null
         val ids = ListTree.subtreeIds(id, lists)
         val saved = lists.filter { it.id in ids }
-        pushTrash(TrashKind.LIST, list.title, TrashCodec.list(id, saved))
+        val trashId = pushTrash(TrashKind.LIST, list.title, TrashCodec.list(id, saved))
         listDao.delete(id)
         taskDao.clearOrphanListDependencies()
+        return trashId
     }
 
     // Ítems de lista
@@ -498,11 +502,12 @@ class ListMasterRepository(
         touchList(item.listId)
     }
 
-    suspend fun deleteListItem(id: String) {
-        val item = itemDao.getById(id) ?: return
-        pushTrash(TrashKind.ITEM, item.title, TrashCodec.item(item.listId, item.toDomain()))
+    suspend fun deleteListItem(id: String): String? {
+        val item = itemDao.getById(id) ?: return null
+        val trashId = pushTrash(TrashKind.ITEM, item.title, TrashCodec.item(item.listId, item.toDomain()))
         itemDao.delete(id)
         touchList(item.listId)
+        return trashId
     }
 
     private suspend fun touchList(listId: String) {
@@ -533,7 +538,7 @@ class ListMasterRepository(
         trashDao.deleteAll()
     }
 
-    private suspend fun pushTrash(kind: TrashKind, title: String, payload: String) {
+    private suspend fun pushTrash(kind: TrashKind, title: String, payload: String): String {
         val entry = TrashEntry(
             id = UUID.randomUUID().toString(),
             kind = kind,
@@ -543,6 +548,7 @@ class ListMasterRepository(
         )
         trashDao.upsert(entry.toEntity())
         pruneTrash()
+        return entry.id
     }
 
     private suspend fun pruneTrash() {

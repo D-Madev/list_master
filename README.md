@@ -6,7 +6,7 @@ Es una app Android propia. Los datos quedan en el celular, sin cuenta ni servido
 
 ## Estado
 
-**Versión 2.13.3** (Android; PWA 2.13.1). La app está completa según el alcance acordado:
+**Versión 2.14.0** (Android; PWA 2.13.1). La app está completa según el alcance acordado:
 
 - Proyectos con subproyectos hasta tres niveles, estados, prioridad opcional, ícono propio o emoji, un **objetivo** de texto libre para recordar para qué existe y una **portada** opcional: la imagen se achica sola, viaja en el respaldo JSON y se ve solo dentro del detalle del proyecto. En pestañas, tarjetas y filas la portada nunca se muestra; en **Ajustes → Portadas De Proyectos** se elige si aparece apenas se abre el proyecto o si queda un botón «Mostrar portada» para abrirla con un toque.
 - Listado de proyectos y listas en registros compactos que se despliegan en el lugar, con “Expandir Todo” / “Colapsar Todo”.
@@ -22,6 +22,13 @@ Es una app Android propia. Los datos quedan en el celular, sin cuenta ni servido
 - Proyectos ordenados solos por prioridad (Alta, Media, Baja, sin prioridad) y filtro por estado y prioridad que queda guardado.
 - Los subproyectos se pueden pasar a otro padre, siempre dentro de su mismo proyecto principal.
 - Listas simples, vinculadas o no a un proyecto; las tareas hechas se ocultan con un interruptor y la vista previa muestra primero las pendientes.
+- **Android 2.14.0**:
+  - Recordatorio diario (Ajustes → Recordatorios): un aviso a la hora elegida con lo que vence hoy y lo atrasado; sin tareas, no avisa. Tocarlo abre la **Agenda**, que también se abre desde Pendientes y agrupa las tareas con fecha (atrasadas, hoy, mañana, esta semana, más adelante).
+  - **Respaldo automático** a una carpeta elegida: una copia por día como máximo, conserva las últimas 3, 5 o 10 (solo borra las suyas, `list-master-auto-*.json`), más «Copiar ahora».
+  - Indicador de sincronización en Ajustes (punto de color, «Sincronizado hace 2 min», último error).
+  - «Deshacer» al borrar tarea, proyecto, lista o ítem (recupera de la papelera).
+  - Buscador en el selector de proyectos (mover tareas y subproyectos).
+  - **Compartir** en el menú del proyecto: lista numerada en texto con subproyectos y tareas (`1.`, `1.1.`, `[ ]`/`[x]`) para pegar en otro lado.
 - **PWA de escritorio 2.13.1**: portada de proyecto visible solo en el detalle (con ajuste para mostrarla de entrada o con un toque), estados de tarea `pendiente`/`en_curso`/`en_pausa`, dependencias de tarea, proyecto o lista con buscador, vínculos azules clicables en descripciones (un solo recuadro que muestra la sintaxis solo al editar), sin agarradores en Pendientes porque se ordenan solas, subproyectos completados ocultos con «Ver hechas», selector de fecha nativo abierto en escritorio, todos los formularios (tarea, proyecto/subproyecto, lista e ítem) anchos a dos columnas con prioridad en tarjetas seleccionables, todos los campos con su ícono, ubicación con pin dentro del campo y vista previa con enlace al mapa, búsqueda móvil con Enter que abre el primer resultado, atajo `F2` para editar lo abierto, papelera con restauración, atajos configurables (incluido `Ctrl`/`⌘` + `Enter` para guardar), objetivo de proyecto multilínea y editable en el lugar, selección múltiple por mantener presionado con barra de acciones, estado con desplegable flotante, arrastre entre proyectos, autocompletado de emoji y migas de pan.
 - Las tareas de lista tachadas conservan su lugar: solo las pendientes se reordenan arrastrando, con scroll automático cerca de los bordes y un acomodo animado entre filas. Un ítem arrastrado sobre una sublista se mete ahí y se puede devolver a la lista madre soltándolo sobre otro ítem; en la PWA, además, con opción de deshacer.
 - Progreso calculado sobre el árbol de proyectos, sin contar listas.

@@ -538,8 +538,13 @@ fun ProjectDetailScreen(
     }
 
     if (menuOpen) {
+        val context = androidx.compose.ui.platform.LocalContext.current
         ProjectMenuSheet(
             project = project,
+            onShare = {
+                menuOpen = false
+                ar.matias.listmaster.ui.components.shareProject(context, project, projects, tasks)
+            },
             canAddSubproject = canHaveSubproject,
             onDismiss = { menuOpen = false },
             onEdit = {
